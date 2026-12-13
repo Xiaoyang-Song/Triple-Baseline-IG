@@ -37,6 +37,7 @@ single = [
     ("IG, zero baseline", np.abs(T.ig(x, np.zeros((1, 4)))[0])),
     ("IG, hist.-mean baseline", np.abs(T.ig(x, T.mu_N[None])[0])),
     ("Expected Gradients\n(pooled; RMS)", rms(T.Z_pool)),
+    ("IG² (GradPath,\nsimplified)", np.abs(T.A_IG2)),
 ]
 
 ang = np.linspace(0, 2 * np.pi, 4, endpoint=False)
@@ -64,19 +65,19 @@ def radar(ax, v, color, title, dashed=None, raw=None):
             ha="center", fontsize=7.5, color=INK2)
 
 
-fig = plt.figure(figsize=(16.5, 7.4))
+fig = plt.figure(figsize=(19, 7.4))
 for k, (t, v, d, c) in enumerate(ours):
-    ax = fig.add_subplot(2, 6, k + 1, projection="polar")
+    ax = fig.add_subplot(2, 7, k + 1, projection="polar")
     radar(ax, v, c, t, dashed=d)
 for k, (t, v) in enumerate(single):
-    ax = fig.add_subplot(2, 6, 7 + k, projection="polar")
+    ax = fig.add_subplot(2, 7, 8 + k, projection="polar")
     radar(ax, v, COL["gray"], t)
 fig.text(0.015, 0.73, "Three references\n(one question each)", fontsize=10, fontweight="bold",
          color=INK, rotation=90, va="center", ha="center")
 fig.text(0.015, 0.28, "Single-answer\nmethods", fontsize=10, fontweight="bold",
          color=INK, rotation=90, va="center", ha="center")
 # legend / reading key in the empty top-right slot
-ax = fig.add_subplot(2, 6, (5, 6)); ax.axis("off")
+ax = fig.add_subplot(2, 7, (5, 7)); ax.axis("off")
 ax.plot([0.05, 0.25], [0.78, 0.78], color=COL["O"], lw=2)
 ax.fill_between([0.05, 0.25], 0.74, 0.82, color=COL["O"], alpha=0.28, lw=0)
 ax.text(0.3, 0.78, "RMS magnitude  $\\sqrt{E[Z_i^2]}$\n(C panels: sensitivity $S_{C,i}(r)$)", va="center", fontsize=8.5)

@@ -28,7 +28,9 @@ reference families answer three different questions about the same out-of-spec p
 locator overtakes the force once the box reaches back past the hard stop ($r\approx0.37$\,mm).
 \Ofam{} (good parts) answers ``what separates this part from good ones?''. It names the locator, a
 chronic force bias that \N{} cannot see, and a compensation term whose sign depends on which of two
-good setups is used. Every single-answer comparator matches at most one of these answers.
+good setups is used. Every single-answer comparator matches at most one of these answers. This
+includes IG$^2$~\cite{zhuo2024ig2}, whose gradient-following path recovers only half of the
+locator and still ranks force first.
 
 Compared with v1, the drift is now realistic: a 3.5$\sigma$ locator offset instead of 20$\sigma$, and a
 3$\sigma$ temperature reading. The flat region that hides the cause from the gradient now comes from a
@@ -107,6 +109,7 @@ Gradient $\times$ input        & 0.012 & 10.50 & 0.000 & 0 & unit artefact (forc
 IG, zero baseline              & 0.599 & 10.50 & 0.000 & 0 & unit artefact \\
 IG, $\mu_N$ baseline           & 0.599 & 0.000 & 0.000 & 0 & $\approx$ \N{} mean; no spread \\
 Expected Gradients (pooled)    & 0.806 & 0.252 & $-0.209$ & 0 & mean of \N{} and \Ofam: neither \\
+IG$^2$ (GradPath, simplified)  & 0.313 & 0.764 & 0.022 & 0 & steepest path: force first \\
 \midrule
 \N{} mean $m_N$                & 0.600 & 0.001 & 0.000 & 0 & changed vs routine: $x_1$ only \\
 \N{} std                       & 0.294 & 0.199 & 0.033 & 0 & \\
@@ -215,7 +218,32 @@ covariance.}
 \item \textbf{Expected Gradients (pooled)}: the pool is 4000 \N{} plus 4000 resampled \Ofam{}, so
   its mean is $\tfrac12(m_N+m_O)\approx(0.81,0.25,-0.21)$. Its answer depends on the arbitrary
   mixing ratio and answers neither question.
+\item \textbf{IG$^2$}~\cite{zhuo2024ig2} replaces both the baseline and the straight path. Its
+  GradPath is built by repeated gradient descent from $x$ toward a counterfactual, and the end point
+  (GradCF) is used as the baseline. We use a simplified version (Sec.~\ref{sec:ig2}). The path ends at
+  $(0.12,\,9.74,\,-0.11,\,26.5)$ with $f=0$: the locator is partly restored and force is pushed
+  \emph{below} nominal to make up the rest. The attribution is $(0.31,0.76,0.02,0)$, and it sums to
+  $f(x)$. Because the path starts along the gradient, which is almost pure force at $x$, IG$^2$ first
+  ``fixes'' force. It reaches the locator only as the path leaves the stop, so it recovers about half of
+  the locator's 0.60. Its force value of 0.76 mixes the real bias (0.50) with extra force reduction used
+  to offset the stuck locator.
+  IG$^2$ therefore answers ``the steepest way to a good score'', which is close to \C's leverage
+  question carried all the way to the target. It cannot separate today's fault from the long-standing
+  bias (no \N-type comparison), and as a single path it cannot show \Ofam's two-setup split, spread or
+  trade-off. IG$^2$ improves the \emph{path}, while the triple reference is about the \emph{reference},
+  so the two are complementary.
 \end{itemize}
+
+\subsubsection*{IG$^2$ implementation note}\label{sec:ig2}
+\texttt{ig2\_gradpath} in \texttt{toy\_example.py} takes normalised gradient-descent steps
+($\eta=10^{-3}$) on $(f(z)-0)^2$ from $x$ until $|f(z)|<10^{-3}$. It accumulates
+$\sum_k (z_k-z_{k+1})\odot\nabla f\big(\tfrac{z_k+z_{k+1}}2\big)$, so the attributions sum to
+$f(x)-f(\text{GradCF})$. The original method descends on the distance between \emph{hidden
+representations} of $x$ and of counterfactual reference samples. The toy has no hidden layers, so
+the scalar score stands in for the representation, and the target is the good level $f=0$ rather
+than a set of samples. The qualitative behaviour (path follows the gradient, partial recovery past
+the stop) should carry over, but the numbers should be confirmed with the authors' code
+(\url{https://github.com/JoeZhuo-ZY/IG2}) on a model with hidden layers.
 
 \begin{figure}[H]\centering
 \includegraphics[width=\linewidth]{fig5_radar_fingerprints.pdf}
@@ -232,7 +260,8 @@ Table~\ref{tab:main}.}
 \begin{enumerate}
 \item The three references give qualitatively different and individually correct answers:
   \N{} $\to\{x_1\}$, \C{} $\to\{x_2\}$ (small $r$) or $\{x_1,x_2\}$ (once $r$ reaches the stop),
-  \Ofam{} $\to\{x_1,x_2,x_3\}$ with a setup-dependent $x_3$.
+  \Ofam{} $\to\{x_1,x_2,x_3\}$ with a setup-dependent $x_3$. A better path alone (IG$^2$) does not
+  give these answers. It gives a fourth, mixed one.
 \item Distributional summaries (std, bimodality, covariance) carry information that point
   baselines and means do not.
 \item These conclusions hold at a realistic drift (3.5$\sigma$), not only at an extreme one.
@@ -271,9 +300,16 @@ a flat region at a realistic drift and has a physical meaning.
 \item Simplified \N{} and \Ofam: \N{} has no context $c$, and \Ofam{} has no context kernel $K_c$. The
   features are independent, and good parts are selected with $f$, not with a separately measured
   outcome $Y$.
+\item IG$^2$ is a simplified reimplementation (see the implementation note), not the authors' code.
 \item Physical simplification: a flexible part pushed against a stop partly springs back after
   unclamping, so the real curve past the stop is not perfectly flat.
 \end{itemize}
+
+\begin{thebibliography}{1}
+\bibitem{zhuo2024ig2} Y.~Zhuo and Z.~Ge. IG$^2$: Integrated Gradient on Iterative Gradient Path for
+Feature Attribution. \emph{IEEE Trans.\ Pattern Anal.\ Mach.\ Intell.}, 2024.
+arXiv:2406.10852.
+\end{thebibliography}
 
 \paragraph{Reproduce.} \texttt{cd triple\_ref/toy; python toy\_example.py; python make\_figures.py;
 python make\_radar.py} (needs numpy and matplotlib; for example the anaconda python at

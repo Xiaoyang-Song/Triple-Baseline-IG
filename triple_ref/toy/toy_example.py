@@ -60,6 +60,29 @@ def ig(x, B, L=256):
     return diff * G
 
 
+def ig2_gradpath(x, f_ref=0.0, eta=1e-3, K=20000, tol=1e-3):
+    """Simplified IG^2 (Zhuo & Ge, TPAMI 2024, arXiv:2406.10852).
+
+    GradPath: normalised gradient descent from x on (f(z) - f_ref)^2 until f(z) ~ f_ref; the end
+    point is the generated baseline (GradCF). Attribution = path integral of grad f along GradPath
+    (midpoint rule per step), so it sums to f(x) - f(GradCF).
+    Simplification: the toy has no hidden layers, so the scalar score f stands in for the model
+    representation, and the counterfactual target is the good level f_ref = 0 rather than a set
+    of reference samples.
+    """
+    z = x.astype(float).copy()
+    A = np.zeros_like(z)
+    for _ in range(K):
+        r = f(z)[0] - f_ref
+        if abs(r) < tol:
+            break
+        g = grad(z)[0]
+        z_new = z - np.sign(r) * eta * g / np.linalg.norm(g)
+        A += (z - z_new) * grad(0.5 * (z + z_new))[0]
+        z = z_new
+    return A, z
+
+
 def summarize(Z):
     m = Z.mean(0)
     sd = Z.std(0, ddof=1)
@@ -147,8 +170,11 @@ pool = np.vstack([B_N, B_O[rng.choice(len(B_O), M)]])
 Z_pool = ig(x, pool)
 print(f"{'Expected Gradients (pooled data)':34s}{row(Z_pool.mean(0))}")
 print(f"{'  [N mean]':34s}{row(Z_N.mean(0))}")
+A_IG2, cf_IG2 = ig2_gradpath(x)
+print(f"{'IG^2 (GradPath, simplified)':34s}{row(A_IG2)}")
+print(f"{'  GradCF baseline':34s}{row(cf_IG2)}   f = {f(cf_IG2)[0]:.3f}")
 print(f"{'  [O mean]':34s}{row(Z_O.mean(0))}")
 
 np.savez("/nfs/turbo/coe-sunwbgt/xysong/Triple-Baseline-IG/triple_ref/toy/toy_results.npz",
-         Z_N=Z_N, Z_O=Z_O, rec_O=rec_O, Z_pool=Z_pool, x=x,
+         Z_N=Z_N, Z_O=Z_O, rec_O=rec_O, Z_pool=Z_pool, x=x, A_IG2=A_IG2, cf_IG2=cf_IG2,
          **{f"Z_C_r{r}": v for r, v in Z_C_store.items()})

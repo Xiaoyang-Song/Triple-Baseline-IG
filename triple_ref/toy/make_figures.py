@@ -105,6 +105,7 @@ rows = [
     ("IG, zero baseline", T.ig(x, np.zeros((1, 4)))[0]),
     ("IG, hist.-mean baseline", T.ig(x, T.mu_N[None])[0]),
     ("Expected Gradients (pooled)", T.Z_pool.mean(0)),
+    ("IG² (GradPath, simplified)", T.A_IG2),
     ("N  mean  $m_N$", T.Z_N.mean(0)),
     ("N  std  $\\sqrt{v_N}$", T.Z_N.std(0)),
     ("C  sensitivity $S_C$, r=0.01", S(T.Z_C_store[0.01], 0.01)),
@@ -115,27 +116,28 @@ rows = [
 verdict = ["misses cause $x_1$ (past the stop)", "partly recovers $x_1$ (noise reaches stop)",
            "unit artefact: force = 10.5", "unit artefact: force = 10.5",
            "= N mean; no spread, no bias", "blend of N and O: answers neither",
+           "steepest path to good: force first, half of $x_1$",
            "what changed vs routine: $x_1$", "spread of routine contrast",
            "locally only force responds", "$x_1$ revives once r reaches the stop",
            "vs good: $x_1$ + force bias + $x_3$", "$x_3$ bimodal (two setups)"]
 M = np.array([r[1] for r in rows])
 norm = M / np.maximum(np.abs(M).max(1, keepdims=True), 1e-9)
-fig, ax = plt.subplots(figsize=(8.6, 5.4))
+fig, ax = plt.subplots(figsize=(8.6, 5.8))
 ax.imshow(norm, cmap="RdBu_r", vmin=-1, vmax=1, aspect="auto")
 for i in range(M.shape[0]):
     for j in range(4):
         ax.text(j, i, f"{M[i, j]:.2f}", ha="center", va="center", fontsize=8,
                 color="white" if abs(norm[i, j]) > 0.6 else INK)
     ax.text(4.0, i, verdict[i], va="center", fontsize=8, color=INK2)
-ax.axhline(5.5, color=INK, lw=1.5)
+ax.axhline(6.5, color=INK, lw=1.5)
 ax.set_xticks(range(4)); ax.set_xticklabels(FEAT)
 ax.set_yticks(range(len(rows))); ax.set_yticklabels([r[0] for r in rows])
 ax.set_xlim(-0.5, 6.6)
 for s in ax.spines.values(): s.set_visible(False)
 ax.tick_params(length=0)
-ax.annotate("Single-reference\nmethods", xy=(-2.9, 2.5), xycoords="data", fontsize=8.5,
+ax.annotate("Single-reference\nmethods", xy=(-2.9, 3.0), xycoords="data", fontsize=8.5,
             rotation=90, va="center", ha="center", color=INK2, annotation_clip=False)
-ax.annotate("Three-reference\n(ours)", xy=(-2.9, 8.5), xycoords="data", fontsize=8.5,
+ax.annotate("Three-reference\n(ours)", xy=(-2.9, 9.5), xycoords="data", fontsize=8.5,
             rotation=90, va="center", ha="center", color=INK2, annotation_clip=False)
 ax.set_title("Fig. 2  What each method says for the same part  (colour: row-normalised; numbers: raw)",
              loc="left", fontsize=10)
