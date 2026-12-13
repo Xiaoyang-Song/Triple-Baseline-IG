@@ -1,0 +1,282 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{booktabs,graphicx,amsmath,amssymb,xcolor,float,caption,enumitem}
+\usepackage{microtype}
+\usepackage[T1]{fontenc}
+\usepackage{textcomp}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{../triple_ref/toy/}}
+\setlist{itemsep=2pt,topsep=3pt}
+\newcommand{\N}{\textsf{N}}
+\newcommand{\C}{\textsf{C}}
+\newcommand{\Ofam}{\textsf{O}}
+\captionsetup{font=small}
+
+\title{Triple-Reference IG: Motivating Toy Example\\[2pt]\large v2: hard-stop locator, realistic (3.5$\sigma$) drift}
+\author{Part I (attribution), notation of \texttt{Integrated\_Gradient\_Methods.pdf}}
+\date{13 December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+A four-feature assembly toy model, with an analytic score and gradient, shows that the three
+reference families answer three different questions about the same out-of-spec part.
+\N{} (historical routine) answers ``what changed versus routine?'' and names only the locator.
+\C{} (local box) answers ``what responds here?''. At small radius it names only the force, and the
+locator overtakes the force once the box reaches back past the hard stop ($r\approx0.37$\,mm).
+\Ofam{} (good parts) answers ``what separates this part from good ones?''. It names the locator, a
+chronic force bias that \N{} cannot see, and a compensation term whose sign depends on which of two
+good setups is used. Every single-answer comparator matches at most one of these answers.
+
+Compared with v1, the drift is now realistic: a 3.5$\sigma$ locator offset instead of 20$\sigma$, and a
+3$\sigma$ temperature reading. The flat region that hides the cause from the gradient now comes from a
+physical hard stop instead of a $\tanh$ that saturates only at about 10$\sigma$. All the qualitative
+conclusions of v1 still hold. Numbers come from \texttt{triple\_ref/toy/toy\_example.py} (seed 0).
+v1 is archived in \texttt{triple\_ref/toy/archive\_v1\_tanh\_20sigma/} and
+\texttt{report/toy\_report\_v1\_tanh\_20sigma.pdf}.
+\end{abstract}
+
+%======================================================================
+\section{Setup}
+%======================================================================
+\paragraph{Process.} A sheet-metal joining station. The score $f$ is the predicted dimensional
+deviation at the joint (target $0$; larger is worse):
+\[
+f(x) = g(x_1) + (x_2-10) + 3\,x_3\,\sigma(-10\,x_1),\qquad g(x_1)\approx 3\min(x_1,\,0.2).
+\]
+\begin{itemize}
+\item $x_1$, \textbf{locator offset} [mm]. The part follows the locator (slope 3) until it reaches a
+  \emph{hard stop} at 0.2\,mm: the end of a locating slot or contact with the mating flange. Beyond
+  that point, extra offset becomes contact force and not displacement, so $\partial f/\partial x_1\approx0$.
+  The corner is smoothed with a softplus (sharpness 30) so that the gradient exists everywhere.
+\item $x_2$, joining force [kN]: linear, nominal 10.
+\item $x_3$, compensation (for example a shim): acts only when the locator sits on the negative side;
+  the gate $\sigma(-10x_1)$ is about 1 for $x_1\le-0.3$ and about 0 for $x_1\ge0.3$.
+\item $x_4$, ambient temperature [\textdegree C]: recorded but \emph{not used} by $f$.
+\end{itemize}
+
+\paragraph{Observation.} $x=(0.35,\;10.5,\;0,\;26.5)$, so $f(x)=1.10$. Against history the
+$z$-scores are $(3.5,\,0,\,0,\,3)$: a modest locator drift that has just pushed the part past the stop,
+plus a mildly warm shop.
+
+\paragraph{References} (same $f$ for all three; IG by the midpoint rule with $L=256$):
+\begin{itemize}
+\item \N: $\mathcal N(\mu_N,\operatorname{diag}\sigma_N^2)$ with $\mu_N=(0,10.5,0,25)$ and
+  $\sigma_N=(0.1,0.2,0.05,0.5)$; $M=4000$ draws. Routine production runs the locator correctly but
+  carries a chronic $+0.5$\,kN force bias. Its mean score is $\mathbb E f(B_N)=0.50$, and only about
+  16\% of routine parts would pass the good-part rule. Routine is \emph{not} good.
+\item \C: $B_C=x+rU$ with $U\sim\mathrm{Unif}[-1,1]^4$ in raw units, for
+  $r\in\{0.01,\dots,1\}$. Reported as the scale-adjusted sensitivity
+  $S_{C,i}(r)=\sqrt{\mathbb E Z_{C,i}^2}\,/\,(r\sqrt{\mathbb E U_i^2})$.
+\item \Ofam: trial parts from two good setups, kept if $|f|\le 0.2$. The pool keeps 7114 parts
+  (A 3789, B 3325).
+  \begin{itemize}
+  \item \emph{Setup A} restores the locator: $x_1\approx0$, $x_2\approx10$, $x_3\approx0$.
+  \item \emph{Setup B} is a second tooling configuration: the locator is set to $x_1\approx-0.5$ and a
+    shim compensates ($x_3\approx0.5$). The locator term ($-1.5$) and the compensation ($+1.5$) cancel.
+  \end{itemize}
+  Setup B never runs on this line, so \N{} contains none of it. Its good parts come from a sister
+  line or from validation trials. Accordingly, \Ofam{} here pools good parts across sources and uses
+  no context kernel $K_c$.
+\end{itemize}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{fig1_input_space.pdf}
+\caption{Where each reference lives. Grey lines are contours of $f$ (spacing 0.25; dashed $<0$),
+and the bold line is $f=0$. The shaded band is past the hard stop. (a) Routine (\N, blue) and setup-A
+good parts (\Ofam, green) differ only in force. (b) The two good setups approach $x$ along different
+directions. Setup B ($x_3\approx0.5$) is omitted from (a) because the contours there are drawn at
+$x_3=0$.}
+\end{figure}
+
+%======================================================================
+\section{Results}
+%======================================================================
+\subsection{Headline table}
+
+\begin{table}[H]\centering\small
+\begin{tabular}{lrrrrl}
+\toprule
+Method & $x_1$ & $x_2$ & $x_3$ & $x_4$ & Reading \\
+\midrule
+Gradient at $x$                & 0.033 & 1.000 & 0.088 & 0 & misses the cause $x_1$ (past the stop) \\
+SmoothGrad ($\sigma=0.1$)      & 0.289 & 1.000 & 0.131 & 0 & partly recovers $x_1$ \\
+Gradient $\times$ input        & 0.012 & 10.50 & 0.000 & 0 & unit artefact (force $=10.5$) \\
+IG, zero baseline              & 0.599 & 10.50 & 0.000 & 0 & unit artefact \\
+IG, $\mu_N$ baseline           & 0.599 & 0.000 & 0.000 & 0 & $\approx$ \N{} mean; no spread \\
+Expected Gradients (pooled)    & 0.806 & 0.252 & $-0.209$ & 0 & mean of \N{} and \Ofam: neither \\
+\midrule
+\N{} mean $m_N$                & 0.600 & 0.001 & 0.000 & 0 & changed vs routine: $x_1$ only \\
+\N{} std                       & 0.294 & 0.199 & 0.033 & 0 & \\
+\C{} $S_C$, $r=0.01$           & 0.034 & 1.000 & 0.088 & 0 & $\to|\nabla f(x)|$ \\
+\C{} $S_C$, $r=0.5$            & 1.406 & 1.000 & 0.361 & 0 & $x_1$ overtakes force \\
+\Ofam{} mean $m_O$             & 1.005 & 0.502 & $-0.411$ & 0 & vs good: $x_1$ + force + $x_3$ \\
+\Ofam{} std                    & 0.462 & 0.126 & 0.442 & 0 & $x_3$ bimodal \\
+\bottomrule
+\end{tabular}
+\caption{Attribution per feature for the same part (raw units of $f$).}
+\label{tab:main}
+\end{table}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.85\linewidth]{fig2_method_table.pdf}
+\caption{Table~\ref{tab:main} as a row-normalised heatmap. The SmoothGrad row in the figure uses a
+different noise draw (0.28 vs 0.29).}
+\end{figure}
+
+\subsection{\N: what changed relative to routine}
+\begin{itemize}
+\item All of the routine contrast goes to the locator: $m_N=(0.60,0,0,0)$ with $P(Z_{N,1}>0)=1$. The
+  value 0.60 is exactly what the locator can contribute before the part hits the stop
+  ($3\times0.2$). Completeness holds: $\sum_i m_{N,i}=0.601=f(x)-\mathbb E f(B_N)$, with maximum
+  per-sample residual $7\times10^{-7}$.
+\item Force gets zero mean because routine production shares the $+0.5$\,kN bias. \N{} cannot flag
+  a problem that is part of the routine. This is correct for its question, and it is the reason
+  \Ofam{} is needed.
+\item Temperature is a 3$\sigma$ reading but gets zero attribution in every method, because $f$
+  does not use it. IG explains the model, not the anomaly.
+\item Fig.~\ref{fig:N}: $m_N$ matches IG with the single baseline $\mu_N$ (0.600 vs 0.599), but
+  $Z_{N,1}$ has std 0.29, half the size of the mean. As the routine spread of $x_1$ grows from 0.02 to
+  0.3\,mm, the std grows from 0.07 to 0.69. The mean gap stays small (at most 0.13) and only starts
+  to grow once routine parts themselves begin to reach the stop.
+\end{itemize}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.9\linewidth]{fig3_N_vs_meanbaseline.pdf}
+\caption{\N{} versus mean-baseline IG: same mean, different spread.}
+\label{fig:N}
+\end{figure}
+
+\subsection{\C: what responds locally, and at what scale}
+\begin{table}[H]\centering\small
+\begin{tabular}{rrrrr}
+\toprule
+$r$ [mm] & $S_{C,1}$ & $S_{C,2}$ & $S_{C,3}$ & $S_{C,4}$\\
+\midrule
+0.01 & 0.034 & 1.000 & 0.088 & 0\\
+0.05 & 0.047 & 1.000 & 0.090 & 0\\
+0.10 & 0.099 & 1.000 & 0.097 & 0\\
+0.20 & 0.392 & 1.000 & 0.123 & 0\\
+0.30 & 0.803 & 1.000 & 0.173 & 0\\
+0.50 & 1.406 & 1.000 & 0.361 & 0\\
+1.00 & 1.803 & 1.000 & 0.825 & 0\\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{itemize}
+\item As $r\to0$, $S_C\to|\nabla f(x)|=(0.033,1,0.088,0)$, which recovers the gradient view.
+\item The locator stays flat until the box reaches back past the stop ($r\ge x_1-0.2=0.15$), then
+  rises. The ranking reverses at $r\approx0.37$\,mm (Fig.~\ref{fig:CO}a). This is on the scale of the
+  drift itself, about 3.5 routine standard deviations, which is physically meaningful. In v1 the
+  reversal sat at $r\approx2.3$.
+\item Compensation responds once the box reaches $x_1<0$, where its gate opens ($r\gtrsim0.35$).
+\item Reading: ``at today's setting only force moves the score. The locator matters if it can be
+  moved back by more than about 0.15\,mm.'' Because the box is symmetric, the mean $Z_C$ stays near 0
+  for small $r$, so the second moment is the right summary for \C.
+\end{itemize}
+
+\subsection{\Ofam: what separates the part from good parts}
+\begin{itemize}
+\item $m_O=(1.01,0.50,-0.41,0)$. Completeness holds: $\sum_i m_{O,i}=1.096=f(x)-\mathbb E f(B_O)$.
+\item \textbf{The force bias is exposed.} $Z_{O,2}\approx0.50$ with $P(Z>0)=1$: every good part uses
+  lower force. \N{} assigned 0 here. With the new design, the locator (0.6 from setup A) and the
+  force bias (0.5) are of similar size, so neither cause dominates trivially.
+\item \textbf{Two setups, one trade-off.} By setup, mean $Z_O$ is $(0.59,0.51,0.00)$ for A and
+  $(1.48,0.50,-0.88)$ for B. The pooled mean $x_3$ attribution of $-0.41$ matches \emph{neither}
+  setup. $\operatorname{corr}(Z_{O,1},Z_{O,3})=-0.95$ (Fig.~\ref{fig:CO}b): measuring from setup B
+  moves attribution from locator to compensation. $Z_1+Z_3\approx0.6$ in both groups.
+\item \textbf{Covariance.} $\sum_i\operatorname{Var}Z_{O,i}=0.424$, but
+  $\mathbf 1^\top C_O\mathbf 1=0.0123=\operatorname{Var}f(B_O)$. This equality is exact by
+  completeness, so it is a consistency check and not an empirical finding. It shows that large
+  per-feature variance can coexist with a tightly pinned total, and that only the off-diagonal
+  terms reveal this.
+\end{itemize}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{fig4_local_and_opposing.pdf}
+\caption{(a) \C{} sensitivity against radius; the dashed orange line marks where the box first
+reaches the stop. (b) \Ofam{} attributions split by setup. (c) Variance cancellation through negative
+covariance.}
+\label{fig:CO}
+\end{figure}
+
+\subsection{Comparators}
+\begin{itemize}
+\item \textbf{Gradient} = \C{} at $r\to0$. It ranks force first and compensation (0.09, unused)
+  above the locator (0.03), which is the actual cause.
+\item \textbf{SmoothGrad} with $\sigma=0.1$ partly recovers the locator (0.29), because some noise
+  samples land on the linear side of the stop. The answer depends on $\sigma$, which acts as an
+  unreported local radius. This is the \C{} question answered at one undeclared scale.
+\item \textbf{Gradient$\times$input, zero-baseline IG}: force gets 10.5 because a force of 0\,kN
+  is not physically meaningful. This is a baseline choice artefact.
+\item \textbf{IG with $\mu_N$} $\approx m_N$ but reports no spread and is blind to the force bias.
+\item \textbf{Expected Gradients (pooled)}: the pool is 4000 \N{} plus 4000 resampled \Ofam{}, so
+  its mean is $\tfrac12(m_N+m_O)\approx(0.81,0.25,-0.21)$. Its answer depends on the arbitrary
+  mixing ratio and answers neither question.
+\end{itemize}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{fig5_radar_fingerprints.pdf}
+\caption{Fingerprints (shape only; each radar scaled to its own maximum). Top row: RMS, or
+$S_C$ for \C; the dashed line is $|$mean$|$. Bottom row: $|$attribution$|$. The Expected Gradients
+panel shows RMS over its pooled reference, $(0.92,0.39,0.43)$, so it differs from its mean in
+Table~\ref{tab:main}.}
+\end{figure}
+
+%======================================================================
+\section{Assessment}
+%======================================================================
+\paragraph{What the toy establishes.}
+\begin{enumerate}
+\item The three references give qualitatively different and individually correct answers:
+  \N{} $\to\{x_1\}$, \C{} $\to\{x_2\}$ (small $r$) or $\{x_1,x_2\}$ (once $r$ reaches the stop),
+  \Ofam{} $\to\{x_1,x_2,x_3\}$ with a setup-dependent $x_3$.
+\item Distributional summaries (std, bimodality, covariance) carry information that point
+  baselines and means do not.
+\item These conclusions hold at a realistic drift (3.5$\sigma$), not only at an extreme one.
+\item The analytic checks pass: completeness residual $<10^{-6}$; $S_C(r\to0)=|\nabla f|$;
+  $\mathbf 1^\top C\mathbf 1=\operatorname{Var}f(B)$.
+\end{enumerate}
+
+\paragraph{What changed from v1, and why.}
+\begin{table}[H]\centering\small
+\begin{tabular}{lll}
+\toprule
+& v1 & v2 (this report)\\
+\midrule
+Locator effect & $3\tanh(2x_1)$, saturates at about 1\,mm & hard stop at 0.2\,mm (slot end / flange)\\
+Drift $x_1$ & 2.0\,mm (20$\sigma$) & 0.35\,mm (3.5$\sigma$)\\
+Temperature & 28\,\textdegree C (6$\sigma$) & 26.5\,\textdegree C (3$\sigma$)\\
+Compensation gate & $\sigma(-4x_1)$ & $\sigma(-10x_1)$, so it is off at $x$\\
+Setup B & $x_1\approx-1$, $x_3\approx0.97$ & $x_1\approx-0.5$, $x_3\approx0.5$\\
+$f(x)$ & 3.50 & 1.10\\
+C rank reversal & $r\approx2.3$ & $r\approx0.37$\\
+\bottomrule
+\end{tabular}
+\end{table}
+With the $\tanh$ model, a 3$\sigma$ drift stays in the linear region, where the gradient already
+finds the locator (4.27). The ``gradient misses the cause'' result disappears. The hard stop gives
+a flat region at a realistic drift and has a physical meaning.
+
+\paragraph{Caveats and limits.}
+\begin{itemize}
+\item It is a designed illustration with a known $f$, not evidence of performance. There is no
+  quantitative ground-truth metric; that is the job of Exp II (A/B/C).
+\item There is still only one observation $x$. A sweep of $x_1$ from 0 to 0.6 would show where the
+  methods agree (before the stop) and where they diverge (after it). This is the natural next figure.
+\item \C{} uses one radius $r$ across mixed units (mm, kN, unitless, \textdegree C), i.e.\ the ``natural''
+  $q$. The reversal radius depends on that choice.
+\item Simplified \N{} and \Ofam: \N{} has no context $c$, and \Ofam{} has no context kernel $K_c$. The
+  features are independent, and good parts are selected with $f$, not with a separately measured
+  outcome $Y$.
+\item Physical simplification: a flexible part pushed against a stop partly springs back after
+  unclamping, so the real curve past the stop is not perfectly flat.
+\end{itemize}
+
+\paragraph{Reproduce.} \texttt{cd triple\_ref/toy; python toy\_example.py; python make\_figures.py;
+python make\_radar.py} (needs numpy and matplotlib; for example the anaconda python at
+\path{/sw/pkgs/arc/python3.9-anaconda/2021.11}).
+
+\end{document}

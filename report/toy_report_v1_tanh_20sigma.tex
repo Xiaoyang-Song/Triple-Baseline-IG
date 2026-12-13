@@ -1,0 +1,234 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{booktabs,graphicx,amsmath,amssymb,xcolor,float,caption,enumitem}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{microtype}
+\usepackage[T1]{fontenc}
+\usepackage{textcomp}
+\graphicspath{{../triple_ref/toy/}}
+\setlist{itemsep=2pt,topsep=3pt}
+\newcommand{\N}{\textsf{N}}
+\newcommand{\C}{\textsf{C}}
+\newcommand{\Ofam}{\textsf{O}}
+\captionsetup{font=small}
+
+\title{Triple-Reference IG: Motivating Toy Example\\[2pt]\large Results review}
+\author{Part I (attribution), notation of \texttt{Integrated\_Gradient\_Methods.pdf}}
+\date{13 December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+A four-feature manufacturing toy model, with an analytic score and gradient, is used to show that
+the three reference families answer three different questions about the same defective part.
+\N{} (historical routine) answers ``what changed versus routine?'' and names only the fixture offset.
+\C{} (local box) answers ``what responds here?''. It names only the force at small radius, and the
+fixture overtakes the force once the radius exceeds about 2.3. \Ofam{} (good parts) answers ``what
+separates this part from good ones?''. It names the fixture, a chronic force bias that \N{} cannot
+see, and a compensation term whose sign depends on which of two good recipes is used. Every
+single-answer comparator matches at most one of these answers. Expected Gradients on a pooled
+reference gives an average of \N{} and \Ofam{} that answers neither question. All numbers below come
+from \texttt{triple\_ref/toy/toy\_example.py} (seed 0). I re-ran it on 13 Dec 2026, and it
+reproduces \texttt{toy\_results.npz} exactly.
+\end{abstract}
+
+%======================================================================
+\section{Setup}
+%======================================================================
+\paragraph{Score.} $f$ is the predicted dimensional deviation (target $0$; larger is worse):
+\[
+f(x) = 3\tanh(2x_1) + (x_2-10) + 3\,x_3\,\sigma(-4x_1),
+\]
+\begin{itemize}
+\item $x_1$, fixture offset [mm]: saturating effect, so $\partial f/\partial x_1\approx 0$ for $x_1\gtrsim 1$;
+\item $x_2$, joining force [kN]: linear, nominal 10;
+\item $x_3$, compensation: acts only when $x_1<0$ (gate $\sigma(-4x_1)$);
+\item $x_4$, ambient temperature [\textdegree C]: recorded but \emph{not used} by $f$.
+\end{itemize}
+
+\paragraph{Observation.} $x=(2,\;10.5,\;0,\;28)$, so $f(x)=3.498$. The fixture has drifted into
+saturation, and the temperature is unusual.
+
+\paragraph{References} (same $f$ for all three; IG by the midpoint rule with $L=256$):
+\begin{itemize}
+\item \N: $\mathcal N(\mu_N,\operatorname{diag}\sigma_N^2)$ with $\mu_N=(0,10.5,0,25)$ and
+  $\sigma_N=(0.1,0.2,0.05,0.5)$; $M=4000$ draws. Routine production carries a chronic $+0.5$\,kN
+  force bias, so $\mathbb E f(B_N)=0.511$, which is \emph{not} good.
+\item \C: $B_C=x+rU$ with $U\sim\mathrm{Unif}[-1,1]^4$ in raw units, for
+  $r\in\{0.01,\dots,3\}$. Reported as the scale-adjusted sensitivity
+  $S_{C,i}(r)=\sqrt{\mathbb E Z_{C,i}^2}\,/\,(r\sqrt{\mathbb E U_i^2})$.
+\item \Ofam: trial parts from two good recipes, kept if $|f|\le 0.2$. Recipe A restores the fixture
+  ($x_1\approx0$, $x_2\approx10$, $x_3\approx0$); recipe B switches the fixture to $x_1\approx-1$ and
+  uses compensation $x_3\approx0.97$. The pool keeps 5294 parts (A 2611, B 2683).
+\end{itemize}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{fig1_input_space.pdf}
+\caption{Where each reference lives. (a) Routine (\N, blue) and recipe-A good parts (\Ofam, green)
+differ only in force; $x$ sits in the saturated region. (b) The two good recipes approach $x$ along
+different directions in the $x_1$--$x_3$ plane.}
+\end{figure}
+
+%======================================================================
+\section{Results}
+%======================================================================
+\subsection{Headline table}
+
+\begin{table}[H]\centering\small
+\begin{tabular}{lrrrrl}
+\toprule
+Method & $x_1$ & $x_2$ & $x_3$ & $x_4$ & Reading \\
+\midrule
+Gradient at $x$                & 0.008 & 1.000 & 0.001 & 0 & misses the cause $x_1$ (saturated) \\
+SmoothGrad ($\sigma=0.1$)      & 0.009 & 1.000 & 0.001 & 0 & same as gradient \\
+Gradient $\times$ input        & 0.016 & 10.50 & 0.000 & 0 & unit artefact (force $=10.5$) \\
+IG, zero baseline              & 2.998 & 10.50 & 0.000 & 0 & unit artefact \\
+IG, $\mu_N$ baseline           & 2.998 & 0.000 & 0.000 & 0 & $\approx$ \N{} mean; no spread \\
+Expected Gradients (pooled)    & 3.244 & 0.248 & $-0.251$ & 0 & mean of \N{} and \Ofam: neither \\
+\midrule
+\N{} mean $m_N$                & 2.987 & 0.001 & 0.000 & 0 & changed vs routine: $x_1$ only \\
+\N{} std                       & 0.581 & 0.199 & 0.014 & 0 & \\
+\C{} $S_C$, $r=0.01$           & 0.008 & 1.000 & 0.001 & 0 & $\to|\nabla f(x)|$ \\
+\C{} $S_C$, $r=3$              & 1.437 & 1.000 & 0.270 & 0 & $x_1$ overtakes force \\
+\Ofam{} mean $m_O$             & 3.494 & 0.498 & $-0.496$ & 0 & vs good: $x_1$ + force + $x_3$ \\
+\Ofam{} std                    & 0.517 & 0.137 & 0.493 & 0 & $x_3$ bimodal \\
+\bottomrule
+\end{tabular}
+\caption{Attribution per feature for the same part (raw units of $f$).}
+\label{tab:main}
+\end{table}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.85\linewidth]{fig2_method_table.pdf}
+\caption{Table~\ref{tab:main} as a row-normalised heatmap.}
+\end{figure}
+
+\subsection{\N: what changed relative to routine}
+\begin{itemize}
+\item All of the routine contrast goes to the fixture: $m_N=(2.99,0,0,0)$, $P(Z_{N,1}>0)=1$.
+  Completeness holds: $\sum_i m_{N,i}=2.987=f(x)-\mathbb E f(B_N)$, with maximum per-sample
+  residual $3.4\times10^{-5}$.
+\item Force gets zero mean because routine production shares the $+0.5$\,kN bias. \N{} cannot flag
+  a problem that is part of the routine. This is correct behaviour for its question, and it is the
+  reason \Ofam{} is needed.
+\item Temperature is a $6\sigma$ anomaly ($z$-score) but gets zero attribution in every method,
+  because $f$ does not use it. IG explains the model, not the anomaly. This is worth stating
+  explicitly in the paper.
+\item Fig.~\ref{fig:N}: $m_N$ matches IG with the single baseline $\mu_N$ (2.99 vs 3.00), but $Z_{N,1}$ has
+  a std of 0.58, and the std grows to about 2.4 as $\sigma_{N,1}\to1$ while the mean gap stays
+  below 0.05. The distribution carries information that the point baseline lacks.
+\end{itemize}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.9\linewidth]{fig3_N_vs_meanbaseline.pdf}
+\caption{\N{} versus mean-baseline IG: same mean, very different spread.}
+\label{fig:N}
+\end{figure}
+
+\subsection{\C: what responds locally, and at what scale}
+\begin{table}[H]\centering\small
+\begin{tabular}{rrrrr}
+\toprule
+$r$ & $S_{C,1}$ & $S_{C,2}$ & $S_{C,3}$ & $S_{C,4}$\\
+\midrule
+0.01 & 0.008 & 1.000 & 0.001 & 0\\
+0.5  & 0.014 & 1.000 & 0.001 & 0\\
+1.0  & 0.046 & 1.000 & 0.004 & 0\\
+1.5  & 0.186 & 1.000 & 0.015 & 0\\
+2.0  & 0.656 & 1.000 & 0.056 & 0\\
+3.0  & 1.437 & 1.000 & 0.270 & 0\\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{itemize}
+\item As $r\to0$, $S_C\to|\nabla f(x)|=(0.008,1,0.001,0)$, which recovers the gradient/SmoothGrad
+  view, as the paper predicts.
+\item The fixture stays flat until the box reaches the non-saturated region ($x_1-r\lesssim1$), then
+  rises steeply. The ranking reverses at $r\approx2.3$ (Fig.~\ref{fig:CO}a). The gate also opens
+  ($x_1-r<0$), so $x_3$ starts to respond at $r\gtrsim2$.
+\item Reading: ``locally, only force can move the score; the fixture matters only if it can be
+  moved by more than about 1\,mm.'' The mean $Z_C$ stays near 0 for small $r$ (symmetric box), so
+  the second moment is the right summary for \C.
+\end{itemize}
+
+\subsection{\Ofam: what separates the part from good parts}
+\begin{itemize}
+\item $m_O=(3.49,0.50,-0.50,0)$; completeness $\sum_i m_{O,i}=3.496=f(x)-\mathbb E f(B_O)$.
+\item \textbf{Force bias exposed.} $Z_{O,2}\approx0.5$ with $P(Z>0)=1$: every good part uses lower force.
+  \N{} assigned 0 here. This is the clearest case where \N{} and \Ofam{} disagree, and \Ofam{} is right
+  for the question ``how do we get a good part?''.
+\item \textbf{Two recipes, one trade-off.} By recipe, mean $Z_O$ is $(2.99,0.50,0.00)$ for A and
+  $(3.98,0.49,-0.98)$ for B. The pooled mean $x_3$ attribution of $-0.50$ matches \emph{neither}
+  recipe. $\operatorname{corr}(Z_{O,1},Z_{O,3})=-0.95$ (Fig.~\ref{fig:CO}b): choosing recipe B
+  moves attribution from fixture to compensation.
+\item \textbf{Covariance.} $\sum_i\operatorname{Var}Z_{O,i}=0.530$, but
+  $\mathbf 1^\top C_O\mathbf 1=0.0127=\operatorname{Var}f(B_O)$. This equality is exact by
+  completeness ($\sum_i Z_i=f(x)-f(b)$), so it is a consistency check and not an empirical finding.
+  What it shows is that large per-feature variance can coexist with a tightly pinned total, and
+  that only the off-diagonal terms reveal this.
+\end{itemize}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{fig4_local_and_opposing.pdf}
+\caption{(a) \C{} sensitivity against radius. (b) \Ofam{} attributions split by recipe. (c) Variance
+cancellation through negative covariance.}
+\label{fig:CO}
+\end{figure}
+
+\subsection{Comparators}
+\begin{itemize}
+\item \textbf{Gradient/SmoothGrad} = \C{} at $r\to0$. They miss the actual cause, $x_1$.
+\item \textbf{Gradient$\times$input, zero-baseline IG}: force gets 10.5 because a force of 0\,kN
+  is not physically meaningful. This is a baseline choice artefact.
+\item \textbf{IG with $\mu_N$} $\approx m_N$ but reports no spread and is blind to the force bias.
+\item \textbf{Expected Gradients (pooled)}: the pool is 4000 \N{} + 4000 resampled \Ofam{}, so its mean
+  is exactly $\tfrac12(m_N+m_O)=(3.24,0.25,-0.25)$. Its answer depends on the arbitrary mixing ratio
+  and answers neither question.
+\end{itemize}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{fig5_radar_fingerprints.pdf}
+\caption{Fingerprints (shape only; each radar scaled to its own maximum).}
+\end{figure}
+
+%======================================================================
+\section{Assessment}
+%======================================================================
+\paragraph{What the toy establishes.}
+\begin{enumerate}
+\item The three references give qualitatively different and individually correct answers:
+  \N{} $\to\{x_1\}$, \C{} $\to\{x_2\}$ (small $r$) or $\{x_1,x_2\}$ (large $r$),
+  \Ofam{} $\to\{x_1,x_2,x_3\}$ with a recipe-dependent $x_3$.
+\item Distributional summaries (std, bimodality, covariance) carry information that point
+  baselines and means do not.
+\item The analytic checks pass: completeness residual $\le 3.4\times10^{-5}$;
+  $S_C(r\to0)=|\nabla f|$; $\mathbf 1^\top C\mathbf 1=\operatorname{Var}f(B)$.
+\end{enumerate}
+
+\paragraph{Caveats and limits.}
+\begin{itemize}
+\item It is a designed illustration with a known $f$, not evidence of performance. There is no
+  quantitative ground-truth metric here; that is the job of Exp II (A/B/C).
+\item \C{} uses one radius $r$ across mixed units (mm, kN, unitless, \textdegree C), i.e.\ the ``natural''
+  $q$. The reversal radius $r\approx2.3$ depends on this unit choice. A standardized or
+  measurement-noise $q$ would move it. Worth showing at least one alternative $q$.
+\item Simplified \N{} and \Ofam: \N{} has no context $c$ (fixed $\mu_N,\Sigma_N$), and \Ofam{} has no context
+  kernel $K_c$.
+\item Fig.~5 shows the RMS of the pooled EG reference $(3.30,0.39,0.50)$, while Fig.~2 shows its
+  mean $(3.24,0.25,-0.25)$. Both are correct, but the caption should say which is plotted.
+\item The \N{}-mean-equals-$\mu_N$-IG closeness (Fig.~3b) is specific to this $f$, which is affine in
+  $x_2,x_3$ along routine directions. With stronger curvature the gap would grow.
+\end{itemize}
+
+\paragraph{Suggested next steps.}
+(i) Add a $q$ = standardized variant of \C{} and report how the reversal radius moves.
+(ii) Add a context variable $c$ (e.g.\ shift), with $\mu_N(c)$ and $K_c$, to exercise the full
+definitions. (iii) Move on to the analytic Exp II (A/B/C), which has ground truth.
+
+\paragraph{Reproduce.} \texttt{cd triple\_ref/toy; python toy\_example.py; python make\_figures.py;
+python make\_radar.py} (needs numpy and matplotlib; for example the anaconda python at
+\path{/sw/pkgs/arc/python3.9-anaconda/2021.11}).
+
+\end{document}

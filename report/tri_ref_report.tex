@@ -1,0 +1,823 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{booktabs,graphicx,amsmath,amssymb,xcolor,float,caption,enumitem,longtable,array}
+\usepackage[hidelinks]{hyperref}
+\usepackage{microtype}
+\graphicspath{{../tri_ref_mnist/}{../tri_ref_attack/outputs/}{../tri_ref_synthetic/outputs/}}
+\setlist{itemsep=2pt,topsep=3pt}
+\newcommand{\N}{\textsf{N}}
+\newcommand{\C}{\textsf{C}}
+\newcommand{\Ofam}{\textsf{O}}
+\newcommand{\best}[1]{\textbf{#1}}
+\captionsetup{font=small}
+
+\title{Tri-Reference Integrated Gradients:\\ Experimental Report on Attribution, Adversarial Search,\\ and Planted-Mechanism Tests}
+\author{Experiment log for draft v1.2}
+\date{November 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This report documents every experiment run so far for the tri-reference Integrated Gradients
+(IG) project. That covers the MNIST attribution study (Part~I), the adversarial-search study (Part~II),
+and a new synthetic study with planted mechanisms that supplies ground truth for Part~I.
+For each experiment it gives the setup, the exact procedure, the baselines, the full results,
+and our reading of them, including negative results and the design iterations that led to the
+final protocols.
+
+The main conclusions are these. (1)~For attribution, the three reference families answer three
+different questions. Each family is the best answer to its own question, and no single baseline
+is the best answer to any of them. This holds on MNIST with held-out evaluation references and,
+more cleanly, on a synthetic model whose ground truth comes from the data-generating mechanism.
+(2)~Fusing the three maps into one loses information: the fused map is never the best answer.
+(3)~For attacks, IG path gradients from target-side references (\Ofam) recover success when local
+gradients and even query-based search fail (flat or masked losses). IG from normal references
+(\N) turns ``successful'' perturbations into valid, sparse adversarial examples. The
+counterfactual family (\C) was interchangeable with \Ofam{} in every attack setting we tried, and a
+learned controller did not beat a two-threshold rule.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+%======================================================================
+\section{Summary of findings}
+%======================================================================
+
+\begin{table}[H]\centering\small
+\begin{tabular}{p{3.2cm}p{6.3cm}p{5.2cm}}
+\toprule
+Claim & Evidence & Status \\
+\midrule
+Different baselines explain different things & MNIST question$\times$method matrix: diagonal in 6/6 digit pairs $\times$ 3 questions (Sec.~\ref{sec:p1-bench}); synthetic planted mechanisms: \N{} 0.91, \C{} 1.00, \Ofam{} 0.99 precision on their own questions vs.\ $\le$0.52, 0.50, 0.82 for the best single method (Sec.~\ref{sec:syn-e1}) & \textbf{Supported} \\
+No single baseline answers all questions & No single-baseline method is best on any question, in any study & \textbf{Supported} \\
+Fusing references into one map is enough & Fused map is 2nd everywhere on MNIST; on the synthetic model it loses Q\_N (0.13) and Q\_O (0.72) & \textbf{Refuted} (keep three maps) \\
+Evidence of absence needs contrastive references & Black-baseline IG puts 0.2\% of its positive attribution on pixels whose absence changes the score by 14 logits; \C/\Ofam{} put about 40\% there (Sec.~\ref{sec:p1-absence}) & \textbf{Supported} \\
+\C{} and \Ofam{} are distinct & Synthetic: yes, when the nearest flip differs from the class contrast. MNIST attribution: partly (cos 0.75--0.91). Attacks: no & \textbf{Setting-dependent} \\
+IG path gradients rescue attacks under flat/masked losses & Saturated-output model: 0.93 vs.\ PGD 0.02, Square 0.10; equals a white-box oracle (Sec.~\ref{sec:p2-sat}) & \textbf{Supported} \\
+\N{} has a role in attacks & IG-from-\N{} recovery doubles valid success on masked models (Sec.~\ref{sec:p2-valid}) & \textbf{Supported} (as post-hoc recovery) \\
+\C{} has a role in attacks & Never beats \Ofam{} in any regime tried & \textbf{Not supported} on MNIST \\
+Learned controller beats hand rules & Learned GRU equals a two-threshold rule & \textbf{Not supported} \\
+\bottomrule
+\end{tabular}
+\caption{Claim-to-evidence summary.}
+\end{table}
+
+\paragraph{How I would phrase the paper's central claim.}
+``A baseline is a question. The normal, counterfactual and opposing references ask three different
+questions about the same prediction. Each yields the best answer to its own question and a poor
+answer to the others, and no single baseline (zero, mean, blur, uniform, Expected Gradients) and no fused map
+answers any of them best.'' This is stronger and more defensible than ``tri-reference IG is a
+better attribution''. For Part~II the defensible claim is narrower: ``path-averaged gradients
+from reference images give a usable search direction where the local gradient and query feedback
+are both uninformative, and IG from normal references identifies which edits matter, which yields
+valid adversarial examples.''
+
+%======================================================================
+\section{Common definitions}
+%======================================================================
+
+\paragraph{Score.} Every attribution explains the logit margin
+$m(x)=F_c(x)-F_{c'}(x)$, where $c$ is the predicted (true) class of $x$ and $c'$ is a competitor class.
+
+\paragraph{Integrated Gradients with a reference $b$.}
+\[
+\mathrm{IG}_i(x;b)=(x_i-b_i)\int_0^1 \frac{\partial m}{\partial x_i}\big(b+s(x-b)\big)\,ds,
+\qquad \sum_i \mathrm{IG}_i(x;b)=m(x)-m(b)\ \ \text{(completeness)}.
+\]
+The integral is computed with a midpoint Riemann sum (64 steps in Parts~I and~III). For a family of references
+$\{b_1,\dots,b_B\}$ we report the mean map $\frac1B\sum_j \mathrm{IG}(x;b_j)$. Completeness residuals
+were checked in every run: below $10^{-2}$ logits on MNIST and below $3\times10^{-2}$ on the synthetic MLP.
+
+\paragraph{The three reference families (draft Sec.~2).}
+\begin{itemize}
+\item \N{} (\emph{normal}): typical members of the class $c$ of $x$. The question is ``what is unusual
+about this $x$ compared with normal members of its own class?''
+\item \C{} (\emph{counterfactual}): nearby inputs that the model assigns to $c'$. The question is ``what
+small change would make it $c'$?''
+\item \Ofam{} (\emph{opposing}): typical members of class $c'$. The question is ``why $c$ rather than $c'$
+in general?''
+\end{itemize}
+
+\paragraph{Compute.} All GPU work ran on the reserved Great Lakes node \texttt{gl1014} (one V100,
+16\,GB). The code is in three folders of the repository: \texttt{tri\_ref\_mnist/} (Part~I),
+\texttt{tri\_ref\_attack/} (Part~II), and \texttt{tri\_ref\_synthetic/} (synthetic study). Each has its own README
+with the run commands.
+
+%======================================================================
+\section{Part I: attribution on MNIST}
+%======================================================================
+
+\subsection{Models}
+\begin{itemize}
+\item \textbf{Explained model.} MLP 784--512--256--10 with ReLU, trained 10 epochs (Adam, lr $10^{-3}$, cosine
+schedule). Test accuracy 98.3\%. Pixels are in $[0,1]$.
+\item \textbf{Independent judge.} A CNN (different architecture) with 99.06\% test accuracy. It is used only to
+evaluate whether generated counterfactuals really look like $c'$, and never to build references.
+\item \textbf{VAE.} Convolutional, latent dimension 16, 30 epochs. Used only to generate \C{} references.
+\item \textbf{Plausibility autoencoder.} A plain MLP AE (latent 32), trained separately. Its reconstruction-error
+percentile against real test digits measures plausibility. It is never used for generation.
+\end{itemize}
+
+\subsection{Reference construction}
+\begin{itemize}
+\item \N: the $B=32$ nearest (L2) correctly classified training images of class $c$, excluding $x$ itself.
+\item \Ofam: $B=32$ random correctly classified training images of class $c'$.
+\item \C: generated per input. Four generators were tried (Table~\ref{tab:cf}); the final one is
+\emph{lmorph}.
+\end{itemize}
+
+\paragraph{The lmorph counterfactual generator.} Encode $x$ with the VAE ($z_0$). Take the latent codes of the $B$ nearest
+$c'$ training digits ($z_t$). Walk along $z(a)=z_0+a(z_t-z_0)$ while fading out $x$'s own
+residual detail that the VAE cannot represent:
+\[
+b(a)=D(z(a))+(1-a)\big(x-D(z_0)\big),
+\]
+and keep the first point that the explained model assigns to $c'$ with margin at least $\kappa=6$.
+The design goal is a reference that is close to $x$ yet clearly and \emph{validly} of class $c'$.
+
+\begin{table}[H]\centering\small
+\resizebox{\textwidth}{!}{\begin{tabular}{lccccc}
+\toprule
+generator & success & L2 to $x$ & judge CNN says $c'$ & plausibility pct.\ (real $x$: 57) & cos(\C,\Ofam) \\
+\midrule
+attack (pixel min-norm) & 0.87 & 2.2 & \textbf{0.00} (adversarial) & 98 & 0.50 \\
+interp (pixel segment $x\to o$) & 1.00 & 6.4 & 0.70 & 93 (overlaid digits) & 0.90 \\
+latent (VAE optimisation) & 0.31 & 6.7 & 0.29 & 85 & 0.77 \\
+\textbf{lmorph}, $\kappa=6$ & 0.91 & 8.5 & \textbf{0.89} & \textbf{36} & 0.87 \\
+\bottomrule
+\end{tabular}}
+\caption{Counterfactual generators (target digit 0, competitors 1/2/6, 20 images). Pixel-space minimum-norm attacks
+produce \emph{adversarial} references that the judge never accepts as $c'$. Their IG explains a non-robust
+direction, not a counterfactual. Pixel interpolation creates overlaid ghost digits. Lmorph references are both
+valid (89\% judge agreement) and plausible (more typical than the real inputs).}
+\label{tab:cf}
+\end{table}
+
+\paragraph{Why this mattered.} The first version of \C{} used a pixel-space attack. Its references flipped
+the model but were adversarial noise (0\% judge agreement), so ``counterfactual IG'' was explaining the
+model's non-robust features. The lesson for the paper is that \emph{the \C{} family is only as good as its
+counterfactual generator}, and generator validity must be reported with an independent judge.
+
+\subsection{Qualitative example}
+\begin{figure}[H]\centering
+\includegraphics[width=\textwidth]{outputs/detail_test932_t0_vs6.png}
+\caption{One input (digit 0) explained against competitor $c'=6$. Top row: one example reference per
+family. Middle row: mean IG maps (red supports $c$ over $c'$), with $\Delta=m(x)-\overline{m(b)}$ and the
+completeness check $\sum$IG. Bottom row: within-family standard deviation. The black-baseline map
+highlights only the ink of $x$. \N{} has a small total ($\Delta=-3.3$: this 0 is \emph{less} 0-like than
+typical 0s) and points to the open top of the loop. \C{} and \Ofam{} highlight the region where a 6 has its
+stem, which is evidence carried by the \emph{absence} of ink.}
+\end{figure}
+
+\subsection{Experiment P1-B: the question$\times$method matrix}\label{sec:p1-bench}
+
+\paragraph{Protocol.} Six ordered digit pairs (1--7, 7--1, 3--8, 4--9, 5--6, 0--6) $\times$ 25 test inputs = 150
+explanations. Each method produces one map for $(x,c,c')$. For each question $q$ we take \emph{held-out}
+evaluation references $R_q$ from the \textbf{test set}, disjoint from the training-set references used to build the
+\N/\C/\Ofam{} maps:
+\begin{itemize}
+\item Q\_N: $R$ = the 16 nearest same-class test digits.
+\item Q\_C: $R$ = lmorph counterfactuals toward test-set $c'$ digits.
+\item Q\_O: $R$ = 16 random $c'$ test digits.
+\end{itemize}
+For $k=0,10,\dots,200$ we replace $x$'s top-$k$ pixels (ranked by the method's attribution, signed toward the
+gap) with each reference's values and record the fraction of the score gap closed:
+\[
+\mathrm{gap}_q(k)=\frac{\mathbb{E}_{r\in R_q}\big[m(x)-m(z_k(r))\big]}{m(x)-\mathbb{E}_{r}m(r)}.
+\]
+The score is the area under $\mathrm{gap}_q(k)$ (higher means the map identifies the pixels that answer the question).
+For Q\_C we also report the flip rate, the fraction of $z_k(r)$ classified as $c'$. Q\_N is skipped when
+$|m(x)-\mathbb{E}m(r)|<1$ (107/150 inputs kept), because the ratio is unstable then.
+
+\paragraph{Baselines (single-baseline methods).} IG with the zero (black) image; IG with the training-mean image;
+IG with a Gaussian-blurred copy of $x$ ($\sigma=4$); IG averaged over uniform-noise images; Expected Gradients
+(IG averaged over random training images of all classes); gradient$\times$input. Uniform and EG receive $3B=96$
+references, the same total as \N+\C+\Ofam. A random map is a sanity floor. ``mix'' is the equal-weight mean of the
+\N, \C{} and \Ofam{} maps.
+
+\begin{table}[H]\centering\small
+\begin{tabular}{lcccc}
+\toprule
+method & Q\_N unusual & Q\_C nearby flip & Q\_O vs.\ $c'$ & Q\_C flip rate \\
+\midrule
+black IG & 1.38 & 0.45 & 0.47 & 0.18\\
+mean-image IG & 2.29 & 0.81 & 0.76 & 0.60\\
+blur IG & 2.23 & 0.77 & 0.72 & 0.56\\
+uniform-noise IG & 1.08 & 0.48 & 0.50 & 0.20\\
+Expected Gradients & 2.32 & 0.83 & 0.79 & 0.63\\
+gradient$\times$input & 1.38 & 0.45 & 0.46 & 0.17\\
+\midrule
+\N & \best{2.93} & 0.63 & 0.56 & 0.39\\
+\C & 2.10 & \best{0.97} & 0.81 & \best{0.75}\\
+\Ofam & 2.03 & 0.90 & \best{0.88} & 0.71\\
+\midrule
+mix (mean of \N,\C,\Ofam) & 2.54 & 0.94 & 0.86 & 0.75\\
+random map & 0.12 & 0.12 & 0.13 & 0.00\\
+\bottomrule
+\end{tabular}
+\caption{Gap-closure AUC (standard errors $\approx$0.2--0.3 for Q\_N and 0.015--0.03 elsewhere; full values in
+\texttt{outputs\_benchmark/summary.txt}). Q\_N values exceed 1 because the normalising gap to near
+same-class references is small. The ranking is meaningful but the absolute value is not a fraction.}
+\label{tab:p1}
+\end{table}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.55\textwidth]{outputs_benchmark/matrix.png}
+\caption{The same matrix as a heat map. The bold diagonal is the claim.}
+\end{figure}
+
+\paragraph{Results.}
+\begin{enumerate}
+\item The diagonal holds overall and \textbf{in every one of the 6 pairs for all 3 questions} (18/18 per-pair winners).
+\item The best single baseline, Expected Gradients, ranks 3rd (Q\_N) and 4th (Q\_C, Q\_O). Black IG and
+gradient$\times$input are near the bottom of every column.
+\item The mix ranks 2nd in every column and 1st in none. Averaging three answers produces a compromise that answers
+no question best.
+\item Each family is mediocre outside its own question. \N{} ranks 7th on Q\_C and Q\_O; \C{} ranks 6th on Q\_N.
+This is the intended behaviour: they are not ``better maps'', they are \emph{different} maps.
+\end{enumerate}
+
+\paragraph{How to read this.} The single-baseline methods implicitly ask a mixed question, ``compared with an
+average or blank image''. That is close to Q\_O for EG and the mean image (hence their decent Q\_O score) and far
+from Q\_N, which needs a same-class comparison that no class-agnostic baseline provides. The black baseline is
+the worst because it cannot assign attribution to dark pixels at all (next subsection).
+
+\paragraph{The objection a reviewer will raise.} Each family is scored with references of the same \emph{kind} as its
+own, even though the actual images are held out. One can argue the diagonal is partly built into the protocol.
+This is why we built the synthetic planted-mechanism study (Sec.~\ref{sec:syn}). There the ground truth is defined by the
+data-generating mechanism and is independent of any reference.
+
+\subsection{Experiment P1-A: evidence of absence}\label{sec:p1-absence}
+\paragraph{Protocol.} Region $A(x)=\{i: x_i<0.1,\ \bar r^{\,c'}_i>0.3\}$: pixels where $x$ has no ink but
+class $c'$ typically does. First we verify by intervention that $A$ matters. Then we measure the share of each
+method's positive attribution that falls in $A$.
+
+\paragraph{Result.} Filling $A$ with the $c'$ mean image drops the margin by $14.2\pm1.0$ logits, against $0.7\pm0.1$ for an
+equal-size random background region. $A$ covers 9.7\% of pixels on average. Shares of positive attribution in $A$:
+black IG 0.002, gradient$\times$input 0.002, uniform 0.17, blur 0.20, \N{} 0.14, EG 0.32, mean 0.33, mix 0.38,
+\Ofam{} 0.38, \C{} 0.40.
+
+\begin{figure}[H]\centering
+\includegraphics[width=\textwidth]{outputs_benchmark/absence_test330_1vs7.png}
+\caption{A digit 1 explained against 7. Region $A$ (red, second panel) is where a 7 has ink and this 1 does not. Filling it
+drops the score by 16.4 logits. The black baseline and gradient$\times$input give $A$ zero attribution (an absent pixel equals the
+black baseline, so $x_i-b_i=0$). \C{} and \Ofam{} put 48\% of their positive attribution there.}
+\end{figure}
+
+\paragraph{How to read this.} This is the cleanest single-image argument against the zero baseline. IG's attribution is
+proportional to $x_i-b_i$, so a feature that is \emph{absent} in $x$ and absent in the baseline can never be credited, even
+when its absence is what drives the decision. A reference that \emph{has} the feature (\C{} or \Ofam) makes the absence
+visible. \N{} correctly gives $A$ little weight: other 1s also lack that ink, so it is not unusual for this 1.
+
+\subsection{Part I caveats}
+\begin{itemize}
+\item One dataset and one MLP; the evaluation is still reference-based (addressed by Sec.~\ref{sec:syn}).
+\item \C{} and \Ofam{} maps overlap strongly on MNIST (cosine 0.75--0.91). They separate on Q\_N but only modestly on Q\_C vs.\ Q\_O.
+\item The scale of the Q\_N score (above 1) needs explaining in the paper.
+\end{itemize}
+
+%======================================================================
+\section{Part II: reference-specific IG for adversarial search}
+%======================================================================
+
+\subsection{Threat model and accounting}
+Targeted $L_\infty$ attacks: find $z$ with $\|z-x\|_\infty\le\varepsilon$, $z\in[0,1]^{784}$, classified as a random
+target $t\neq y$. Loss: targeted margin $L(z)=\max_{j\neq t}F_j(z)-F_t(z)$; success means $L<0$. \textbf{Budget:} 2000
+``model calls'' per image, where one forward pass or one forward+backward pass counts as one call. Every forward
+pass used to build references (e.g.\ the \C{} morphs, 128 calls) is charged to the attack. Square's forward-only
+calls count the same as gradient calls, which slightly favours gradient methods.
+
+\subsection{Model zoo: a different failure mode per model}
+\begin{table}[H]\centering\small
+\resizebox{\textwidth}{!}{\begin{tabular}{llll}
+\toprule
+model & $\varepsilon$ & accuracy & failure mode for existing attacks \\
+\midrule
+\texttt{std} MLP & 0.08 & 98.3\% & none (sanity check: the method must not hurt) \\
+\texttt{adv} MLP, PGD adversarial training ($\varepsilon=0.1$) & 0.15 & 98.9\% & genuinely robust \\
+\texttt{bin}: MLP behind $\sigma(500(x-0.5))$ & 0.4 & 97.6\% & input gradients underflow to 0 (gradient masking) \\
+\texttt{bincnn}: CNN behind the same binariser & 0.4 & 99.0\% & masking; \textbf{held out} from controller training \\
+\bottomrule
+\end{tabular}}
+\caption{Models. $\varepsilon$ values were chosen with \texttt{probe.py} so that each model shows its failure mode with non-trivial headroom.}
+\end{table}
+
+\subsection{Method (TriRef attack)}
+\paragraph{Path-averaged gradient.} For a reference $b$, define the IG integrand averaged along the path,
+\[
+g(z;b)=\int_0^1\nabla L\big(b+s(z-b)\big)\,ds,\qquad L(z)-L(b)=g(z;b)^\top(z-b)\ \ \text{(secant identity)}.
+\]
+When $\nabla L(z)=0$ (masking or saturation), $g(z;b)$ can still be large because the path crosses
+regions where the model is sensitive. We estimate it with $M=4$ stratified points per reference, re-jittered each iteration
+so that sharp transitions are eventually hit.
+
+\paragraph{Families in the attack.} \textbf{loc}: the ordinary gradient $\nabla L(z)$. \textbf{\Ofam}: the 16 nearest
+target-class training images. \textbf{\C}: lmorph counterfactuals toward $t$ under the \emph{attacked} model, built with forward
+passes only ($R_c=8$ refs, 16 morph steps, $\kappa=2$; cost 128 calls, charged lazily on first use). \textbf{\N}: the 16 nearest
+source-class images (search ablation only; its main role is recovery, Sec.~\ref{sec:p2-valid}).
+Per step, $B=4$ references are sampled per family and weighted by $w(b)\propto[L(z)-L(b)]_+ + 10^{-3}$. The family
+direction is $d_k=-\sum_b w(b)\,g(z;b)$ (``pathgrad''). Two alternatives serve as ablations: ``gate'', the draft's Eq.~(24--25)
+magnitude gate applied to $(b-z)$, and ``disp'', plain displacement $b-z$ with no IG.
+
+\paragraph{Update.} $z\leftarrow\Pi_{\varepsilon}\big(z+a_t\,\mathrm{sign}(\sum_k\pi_k d_k/\|d_k\|)\big)$ with a cosine step
+$a_t=0.1\varepsilon\cdot\frac12(1+\cos\pi\,\mathrm{frac})+0.02\varepsilon$. A family's path gradients are computed (and paid for) only for images
+whose controller gives it non-zero weight.
+
+\paragraph{Controllers.}
+\begin{itemize}
+\item \textbf{Rule}: use loc. If $\log_{10}\|\nabla L\|<-8$ (vanished) or the loss improved by less than $10^{-3}$ in the last step
+(stalled), use \C+\Ofam{} with equal weight. The rule is re-evaluated every step.
+\item \textbf{Learned} (draft Sec.~3.3): a GRU (32 hidden units) over the observation of draft Eq.~(22). Inputs are tanh(loss),
+tanh(last improvement), log gradient norm, budget fraction, and per family the latest path-gradient norm, cosine with $\nabla L$,
+saturation ratio $\log(\|g_k\|/\|\nabla L\|)$ and availability. It picks one action per step from \{loc, \C, \Ofam\}.
+Training uses REINFORCE on 512 training images from each of std/adv/bin, 240 iterations of 64 images, reward = success
+$+0.2\cdot(-\tanh(L_{\text{final}}/5))$, a mean baseline, and an entropy bonus of 0.01. \texttt{bincnn} is never seen.
+\end{itemize}
+
+\paragraph{Baselines.} PGD with CE loss; PGD with margin loss (1 and 4 restarts); an APGD-like cosine-step PGD; MI-FGSM
+(momentum 0.9); PGD initialised at target-class reference images (``references without IG''); Square Attack (gradient-free,
+$L_\infty$, margin loss); and on the masked models the \textbf{BPDA oracle}, PGD with an identity backward pass through
+the binariser. BPDA requires knowing the defence and is reported as an upper bound.
+
+\subsection{Experiment P2-M: main comparison (n = 300 per model)}
+\begin{table}[H]\centering\small
+\begin{tabular}{lcccc}
+\toprule
+method (success @ 2000 calls) & std & adv & bin & bincnn \\
+\midrule
+PGD-CE & 0.44 & 0.14 & 0.01 & 0.00\\
+PGD-margin ($\times$1 / $\times$4 restarts) & 0.44 / 0.44 & 0.14 / 0.14 & 0.02 / 0.03 & 0.00 / 0.01\\
+APGD-like / MI-FGSM & 0.44 / 0.45 & 0.15 / 0.15 & 0.01 / 0.01 & 0.00 / 0.00\\
+PGD from target refs (no IG) & 0.44 & 0.16 & 0.07 & 0.04\\
+Square (gradient-free) & 0.34 & 0.10 & 0.24 & 0.15\\
+BPDA oracle (knows defence) & -- & -- & 0.29 & 0.15\\
+\midrule
+TriRef, fixed equal weights & 0.43 & 0.14 & 0.28 & 0.13\\
+\textbf{TriRef, rule} & \textbf{0.45} (median 8 calls) & \textbf{0.15} & \textbf{0.27} & 0.13\\
+TriRef, learned & 0.44 & 0.15 & 0.27 & 0.14\\
+\bottomrule
+\end{tabular}
+\caption{Main results; 95\% CI $\approx\pm0.05$. Full curves at 250/500/1000/2000 calls in \texttt{outputs/main.txt}.}
+\end{table}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\textwidth]{main_curves.png}
+\caption{Success vs.\ model calls. On std/adv the rule controller is identical to PGD (it simply uses the gradient).
+On masked models every PGD variant is flat near zero. Square climbs slowly. TriRef reaches the BPDA oracle level
+without knowing the defence.}
+\end{figure}
+
+\paragraph{Failure modes of existing attacks, as observed.}
+\begin{itemize}
+\item \textbf{Gradient attacks (PGD, APGD-like, MI-FGSM)} collapse to $\le$3\% under masking: the gradient is exactly zero.
+Restarts and momentum do not help.
+\item \textbf{Square} survives masking but is slow on normal models (0.34 vs.\ 0.44 on std; median 415 calls vs.\ 9).
+\item \textbf{BPDA} works only with knowledge of the defence.
+\item \textbf{Reference initialisation without IG} (PGD started at target images) barely helps (0.07): the references alone are not
+the active ingredient.
+\end{itemize}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.85\textwidth]{main_policy.png}
+\caption{Learned controller: fraction of unsolved images choosing each family per step. On std/adv it chooses the local gradient
+on 88/90\% of steps. On bin/bincnn it chooses \Ofam{} on 86/95\% of steps, including the never-seen CNN. \C{} is chosen on about 1\% of steps.}
+\end{figure}
+
+\subsection{Experiment P2-A: ablations (bin / bincnn, n = 300)}
+\begin{table}[H]\centering\small
+\resizebox{\textwidth}{!}{\begin{tabular}{lcc}
+\toprule
+variant & bin & bincnn \\
+\midrule
+rule, path gradient, loc+\C+\Ofam{} (default) & 0.29 & 0.13\\
+same references and routing, \textbf{displacement only (no IG)} & 0.17 & 0.07\\
+draft Eq.~25 IG gate & 0.24 & 0.11\\
+draft Eq.~25 gate, \textbf{shuffled} & 0.16 & 0.07\\
+loc+\C{} only / loc+\Ofam{} only & 0.24 / 0.26 & 0.11 / 0.14\\
++\N{} family in the search & 0.27 & 0.14\\
+random vs.\ nearest \Ofam{} references & 0.27 vs.\ 0.29 & 0.13 vs.\ 0.13\\
+learned controller / shuffled observations & 0.26 / 0.27 & 0.13 / 0.13\\
+$M=1$ / 4 / 8 integration points & 0.27 / 0.29 / 0.27 & 0.14 / 0.13 / 0.12\\
+fixed equal weights incl.\ \N{} (draft-literal) & 0.29 (but 0.08 at 500 calls) & --\\
+\bottomrule
+\end{tabular}}
+\caption{Ablations.}
+\end{table}
+
+\paragraph{Reading.}
+\begin{itemize}
+\item \textbf{IG is the active ingredient} (draft falsification test A). With identical references and routing,
+displacement-only search loses 12 points on bin and 6 on bincnn, and shuffling the IG gate loses 8 and 4.
+\item \textbf{The signed path gradient beats the draft's magnitude gate} (0.29 vs.\ 0.24). The gate discards the sign of $g$.
+\item \textbf{\Ofam{} does the work}; \C{} adds nothing beyond it, and \N{} as a search direction slows the attack (it pulls back toward the source).
+\item \textbf{The learned controller ties the rule.} The shuffled-observation ablation is too weak to interpret, because shuffling
+within a single-model batch preserves model-level information. Zeroed observations would be the proper test.
+\end{itemize}
+
+\subsection{Experiment V: are the ``successes'' valid adversarial examples?}\label{sec:p2-valid}
+\paragraph{Motivation.} At $\varepsilon\ge0.4$ an attacker can redraw part of the digit. A perturbation that makes the model say
+$t$ \emph{because it now looks like $t$} is not an adversarial example.
+
+\paragraph{Validity criterion.} A success is \textbf{valid} if the attacked model says $t$ \emph{and} two independent judges
+still see the source digit $y$: (i) the CNN judge, which is never attacked, and (ii) a pixel-space 3-nearest-neighbour classifier
+on the 60k training images (non-neural, so it shares no inductive bias with the attacked networks). On clean inputs the judges keep the
+source on 100\% / 96--97\% of images.
+
+\paragraph{Diagnostic finding (n = 200).} On bin at $\varepsilon=0.4$ only 32\% of BPDA's and 49\% of Square's successes keep the
+source digit by the CNN judge. TriRef's keep 80--85\%. On bincnn most successes of every method redraw the target.
+
+\paragraph{\N-IG recovery (new method component).} After a success at $z$, compute IG of the attack loss from the \emph{normal}
+references $b\in\{x\}\cup\{3\text{ nearest same-class images}\}$ to $z$:
+\[
+A_i=\frac1{|b|}\sum_b (z_i-b_i)\int_0^1\partial_i L\big(b+s(z-b)\big)ds .
+\]
+$-A_i$ is edit $i$'s contribution to the loss decrease. Order the edits from least to most useful and find, by bisection
+(11 forward passes), the largest $k$ such that reverting the $k$ least useful edits to $x$ keeps the target. Two
+rounds are run with $M=16$ path points, and the cost (about 150 calls) is charged inside the 2000 budget.
+
+On a masked model an edit that does not push a pixel across 0.5 has no effect on the model, so it receives exactly zero
+attribution and is removed. The local gradient at $z$ is zero, so it cannot make this distinction.
+
+\paragraph{Ablations of the recovery.} The same bisection with edits ordered by $|z_i-x_i|$ (no IG), by random order, or by IG
+computed from \C{} or \Ofam{} references instead of normal ones.
+
+\begin{table}[H]\centering\small
+\resizebox{\textwidth}{!}{\begin{tabular}{lcccccc}
+\toprule
+VALID success @ 2000 calls & bin .4 & bin .5 & bincnn .4 & bincnn .5 & std .08 & adv .15\\
+\midrule
+PGD & 0.00 & 0.00 & 0.00 & 0.00 & 0.41 & 0.13\\
+Square & 0.09 & 0.46 & 0.02 & 0.39 & 0.31 & 0.08\\
+BPDA oracle (knows defence) & 0.09 & 0.11 & 0.00 & 0.02 & -- & --\\
+\midrule
+\textbf{TriRef-V}: loc+\C+\Ofam{} search + \N-IG recovery & \textbf{0.23} & \textbf{0.93} & \textbf{0.08} & \textbf{0.82} & \textbf{0.43} & \textbf{0.13}\\
+\quad $-$\N{} (no recovery) & 0.18 & 0.67 & 0.03 & 0.40 & 0.43 & 0.13\\
+\quad $-$\N, + magnitude recovery (no IG) & 0.21 & 0.91 & 0.05 & 0.75 & 0.43 & 0.14\\
+\quad $-$\N, + recovery from \C{} / \Ofam{} refs & .23/.23 & .91/.91 & .09/.10 & .73/.73 & .43/.43 & .13/.14\\
+\quad $-$\Ofam{} (loc+\C{} search) & 0.20 & 0.94 & 0.07 & 0.82 & 0.43 & 0.14\\
+\quad $-$\C{} (loc+\Ofam{} search) & 0.23 & 0.94 & 0.09 & 0.83 & 0.43 & 0.14\\
+\quad $-$\C$-$\Ofam{} (PGD search + \N{} recovery) & 0.00 & 0.00 & 0.00 & 0.00 & 0.41 & 0.13\\
+\quad $-$loc (\C+\Ofam{} search) & 0.23 & 0.95 & 0.09 & 0.85 & 0.40 & 0.10\\
+\midrule
+Square + our \N{} recovery & 0.20 & 0.90 & 0.08 & 0.76 & 0.31 & 0.08\\
+BPDA oracle + our \N{} recovery & 0.24 & 0.94 & 0.09 & 0.86 & -- & --\\
+\bottomrule
+\end{tabular}}
+\caption{Experiment V, $n=1000$ per setting; 95\% CI $\approx\pm0.025$ at 0.2 and $\pm0.02$ at 0.9. Median L0 (pixels changed by
+$>0.05$) of valid outputs: Square $\approx$430, BPDA 470--500, TriRef-V 35--60. Recovery with \C/\Ofam{} references keeps 2--3$\times$ more pixels
+(86--160) for equal or lower validity. Full table: \texttt{outputs/validity.txt}.}
+\label{tab:valid}
+\end{table}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\textwidth]{validity_bars.png}
+\caption{Valid success per setting.}
+\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.62\textwidth]{validity_examples.png}
+\caption{bincnn, $\varepsilon=0.5$. Columns: source; Square; BPDA oracle; TriRef search only; TriRef-V (with \N-IG recovery).
+Titles give attacked-model prediction / independent CNN judge. Green: valid. Red: the attack redrew the target. Square
+fills the image with $\pm\varepsilon$ patches, BPDA with dense noise. TriRef-V's outputs are sparse edits to the original digit.}
+\end{figure}
+
+\paragraph{Reading.}
+\begin{itemize}
+\item \textbf{Validity separates the methods that raw success does not.} At bincnn $\varepsilon=0.5$ every method reaches 100\% raw success,
+yet valid success ranges from 0.02 (BPDA) to 0.82 (TriRef-V).
+\item \textbf{\N{} is necessary, and it is the IG that matters.} Removing recovery costs up to 42 points. Magnitude-ordered recovery
+recovers part of it but stays 2--7 points lower and keeps more pixels. Recovery from \C{} or \Ofam{} references is worse at
+$\varepsilon=0.5$ and much less sparse. This is the attack-side analogue of the Part~I diagonal: the \emph{recovery} question (``which of
+my edits are needed?'') is answered by the normal reference.
+\item \textbf{loc and \Ofam{} are necessary for search.} Without them, success is 0 on masked models and lower on adv.
+\item \textbf{\C{} is not necessary}: removing it never hurts.
+\item \textbf{Our recovery module is general.} Applied to Square or BPDA, it lifts them to near our level. The defensible claim is that \N-IG
+recovery is necessary and general, not that our search beats a defence-aware oracle.
+\end{itemize}
+
+\subsection{Experiment S: output saturation (both gradients and queries fail)}\label{sec:p2-sat}
+\paragraph{Setup.} The deployed model returns confidence-clipped probabilities, $\mathrm{clamp}(\mathrm{softmax}(f(x)),\delta,1-\delta)$
+with $\delta=0.05$, as a scoring API that clips its outputs would. For 98.1\% of inputs the loss is \emph{exactly constant} in a neighbourhood
+of $x$: the gradient is zero, and every query returns the same value, so Square receives no signal either. The white-box oracle is
+PGD on the raw, unclipped logits $f$ (it requires the internal model). The \C{} build uses $\kappa=0.5$ in probability units.
+
+\begin{table}[H]\centering\small
+\begin{tabular}{lcccc}
+\toprule
+& \multicolumn{2}{c}{$\varepsilon=0.10$} & \multicolumn{2}{c}{$\varepsilon=0.15$}\\
+method & @500 & @2000 & @500 & @2000\\
+\midrule
+PGD-margin / PGD-CE / MI-FGSM & 0.01--0.02 & 0.01--0.02 & 0.02 & 0.02--0.03\\
+Square & 0.03 & 0.03 & 0.10 & 0.10\\
+BPDA through the clip & 0.22 & 0.22 & 0.35 & 0.36\\
+PGD from target refs (no IG) & 0.02 & 0.03 & 0.03 & 0.05\\
+\midrule
+\textbf{TriRef loc+\Ofam} (median 104 / 87 calls) & \textbf{0.63} & \textbf{0.65} & \textbf{0.93} & \textbf{0.93}\\
+TriRef loc+\C+\Ofam & 0.61 & 0.64 & 0.90 & 0.93\\
+TriRef loc+\C & 0.61 & 0.63 & 0.91 & 0.92\\
+same refs, displacement only (no IG) & 0.03 & 0.03 & 0.07 & 0.07\\
+draft Eq.~25 gate / shuffled & 0.02 / 0.02 & 0.03 / 0.02 & 0.05 / 0.04 & 0.06 / 0.05\\
+\midrule
+\emph{White-box oracle: PGD on unclipped logits} & 0.62 & 0.62 & 0.91 & 0.91\\
+\bottomrule
+\end{tabular}
+\caption{Experiment S, $n=1000$; 95\% CI $\le\pm0.03$. Also run with $\delta=10^{-3}$ and $\delta=0.1$ at $n=500$, with the same pattern.}
+\end{table}
+
+\paragraph{Reading.} This is the strongest attack-side result. With no access to the logits, path-averaged gradients from
+target-class references match an attacker who has them, while every gradient and query baseline fails. Without IG, the same
+references give 0.03--0.07, so the gain is about 20-fold. BPDA through the clip fails because the softmax under it is
+itself saturated. We had hypothesised that \C{} would do better here than \Ofam{}: \C{} references sit just past the decision
+boundary, so their paths should spend more time in the thin unsaturated band. The hypothesis was \textbf{not confirmed}. Paths from
+\Ofam{} also cross the band, and the jitter across iterations samples it often enough. \C{} only pays its 128-call build cost.
+
+\subsection{Other exploratory runs (Part II)}
+\begin{itemize}
+\item $\varepsilon$ sweep on masked models (0.3/0.4/0.5; \texttt{outputs/explore/prune.txt}): at 0.3 nobody exceeds 0.11 raw success.
+At 0.5 everyone except PGD reaches 100\% raw success and validity is the only discriminating metric.
+\item Which reference to use for recovery (\texttt{outputs/explore/prune2.txt}, $n=500$): $x$ alone and $x$+3 neighbours are best.
+\N{} neighbours alone, \C, \Ofam, magnitude and random orders are all worse. On std/adv, IG-from-$x$ recovery gives the sparsest
+adversarial examples (adv: L0 254 vs.\ 378 for magnitude ordering), at equal validity.
+\end{itemize}
+
+\subsection{What each family does in attacks}
+\begin{table}[H]\centering\small
+\resizebox{\textwidth}{!}{\begin{tabular}{lll}
+\toprule
+family & role & evidence \\
+\midrule
+loc & fast and exact when the gradient is informative & removing it: adv 0.13$\to$0.10 \\
+\Ofam{} (or \C) & target-side search when the gradient is zero or flat & removing both: masked 0.00, saturated $\approx$0.02 \\
+\N & recovery: which edits matter $\to$ valid, sparse & removing it: bincnn .5 0.82$\to$0.40 \\
+\C{} vs.\ \Ofam & interchangeable on MNIST & no setting where \C{} beats \Ofam \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\paragraph{Part II caveats.} The masking and clipping defences are synthetic. The CNN judge is lenient on Square's patch
+noise, which overstates Square's validity, not ours. $\varepsilon\ge0.4$ is large for MNIST. A learned controller would only earn its place
+where the right family depends on several signals at once, which these settings do not require.
+
+%======================================================================
+\section{Synthetic planted-mechanism study (ground truth for Part I)}\label{sec:syn}
+%======================================================================
+
+\subsection{Goal}
+Replace reference-based evaluation with ground truth defined by the data-generating mechanism. We plant three mechanisms,
+each the correct answer to exactly one question. We then ask whether each family recovers its own mechanism and whether any
+single baseline does.
+
+\subsection{World}
+Four classes and 34 features in five groups (\texttt{world.py}). The model logits are
+\[
+F_k(x)=\sum_{i\in\text{disc}}\mu_{k,i}\,h(x_i)+\sum_{i\in\text{ctx}}v_{k,i}x_i+\sum_{j\in\text{anom}}a_{k,j}\,\sigma\big(\beta(x_j-1.5)\big)+A\,\sigma\big(s(x_{\text{sw},k}-\tau)\big),
+\]
+with $h(x)=1.5\tanh(x/0.75)$, $\beta=4$, $A=60$, $s=20$, $\tau=2$, $\mu\in\{\pm1.5\}$, $v\sim\mathcal N(0,0.5^2)$ and $a\sim\mathcal N(0,3^2)$.
+
+\begin{table}[H]\centering\small
+\begin{tabular}{p{2cm}p{4.6cm}p{3.6cm}p{4.3cm}}
+\toprule
+group & generation & model response & ground truth \\
+\midrule
+disc [0:10) & $\mathcal N(\mu_c,0.3^2)$ & saturating $h$ & \textbf{Q\_O}: $\{i:\mu_{c,i}\ne\mu_{c',i}\}$ (about 6 features) \\
+ctx [10:15) & $\mathcal N(m_{\text{ctx}}=3,0.3^2)$ for \emph{every} class & linear, bias-like & none; attributing it is an \emph{error} \\
+anom [15:25) & $\mathcal N(0,0.3^2)$; 2 random features set to $\approx3$ & saturating sigmoid & \textbf{Q\_N}: planted unusual features whose reset to 0 changes $m$ by $>2$ \\
+sw [25:29) & $\mathcal N(0,0.3^2)$; the trigger of one other class $c'$ planted just below $\tau$ (gap 0.4--0.8) & $A\sigma(s(\cdot-\tau))$, steep & \textbf{Q\_C}: the $c'$ trigger. Pushing it alone past $\tau$ flips 100\% of inputs to $c'$ \\
+nuis [29:34) & $\mathcal N(0,1)$ & unused & none \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Why these mechanisms.} Each one is a known failure mode of a particular single baseline.
+\begin{itemize}
+\item \textbf{The trigger} is a decisive feature that is currently \emph{inactive}. It contributes nothing at $x$ and has almost
+no local gradient, yet it is the minimal change to $c'$. Only a reference on the other side of the trigger threshold reveals it.
+\item \textbf{The context} is always present and weighted by the model, but carries no class information. The zero
+baseline and gradient$\times$input attribute it heavily.
+\item \textbf{The anomalies} are unusual only relative to the class; class-agnostic baselines mix them with ordinary class evidence.
+\item \textbf{The disc features} are contrastive. Which ones matter depends on $c'$.
+\end{itemize}
+
+\paragraph{Models.} (i)~The analytic model above (exact mechanisms). (ii)~A \textbf{learned} MLP 34--256--256--4 trained on 200k
+points with teacher labels from the analytic model. In 30\% of its training points one trigger is fully active, so the rule is
+learnable. It agrees with the teacher on 99.75\% of inputs.
+
+\subsection{Methods}
+All IG maps explain $m=F_c-F_{c'}$ with 64 steps.
+\begin{itemize}
+\item \textbf{Single baselines.} IG with the zero baseline; IG with the training-mean baseline; IG averaged over uniform-noise baselines (32, within the data
+range); Expected Gradients (32 random training points); saliency $|\nabla m|$; gradient$\times$input.
+\item \textbf{Families.}
+\N: 32 typical members of class $c$, sampled from the half of the class closest to its coordinate-wise median.
+\Ofam: 32 typical members of class $c'$, chosen the same way.
+\C: 8 counterfactuals from \textbf{Growing Spheres} (Laugel et al.\ 2018), forward passes only, with sparse proposals
+(1--4 random features per candidate, radius growing in steps of 0.1), the 8 closest (L1) candidates predicted $c'$ with margin $\ge1$,
+then greedy sparsification. The generator has no knowledge of the planted structure.
+\item \textbf{Fused.} The mean of the \N, \C{} and \Ofam{} maps, and one IG over the pooled references.
+\end{itemize}
+The reference pool is 20k generated points, 10\% of them with an active trigger. Pool labels are the model's own
+predictions, so ``class $k$ references'' are points the model calls $k$, as with the correctly-classified MNIST pools.
+
+\paragraph{Metric.} Precision@$|GT|$, the fraction of ground-truth features among the top-$|GT|$ features by $|$attribution$|$,
+averaged over inputs. We also report AUROC.
+
+\subsection{Experiment E1: question$\times$method matrix (analytic model)}\label{sec:syn-e1}
+$n=600$ inputs (150 per class); $c'$ is the trigger owner. The table gives mean $\pm$ sd over 5 independently drawn worlds (seeds 10--14).
+
+\begin{table}[H]\centering\small
+\begin{tabular}{lccc}
+\toprule
+method & Q\_N unusual & Q\_C minimal flip & Q\_O why $c$ not $c'$\\
+\midrule
+IG zero baseline & 0.52$\pm$.03 & 0.00 & 0.82$\pm$.02\\
+IG train-mean & 0.25$\pm$.10 & 0.00 & 0.77$\pm$.03\\
+IG uniform noise & 0.00 & 0.50$\pm$.02 & 0.52$\pm$.05\\
+Expected Gradients & 0.18$\pm$.09 & 0.02 & 0.77$\pm$.03\\
+saliency $|\nabla|$ & 0.00 & 0.00 & 0.50$\pm$.04\\
+gradient$\times$input & 0.00 & 0.00 & 0.36$\pm$.05\\
+\midrule
+\N & \best{0.91$\pm$.06} & 0.00 & 0.03\\
+\C & 0.00 & \best{1.00$\pm$.00} & 0.46$^*$\\
+\Ofam & 0.02 & 0.00 & \best{0.99$\pm$.01}\\
+\midrule
+mix (mean of maps) & 0.13 & 0.96 & 0.72\\
+pooled references & 0.13 & 0.96 & 0.71\\
+\bottomrule
+\end{tabular}
+\caption{E1. $^*$\C's map is zero almost everywhere except the trigger, so precision among the zeros is a tie; its Q\_O AUROC is 0.003.
+Context error (share of $|$attr$|$ on the irrelevant context): zero baseline 0.19, saliency 0.39, gradient$\times$input 0.60, all families $\le$0.05.}
+\end{table}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.5\textwidth]{E1_matrix.png}\hfill
+\includegraphics[width=0.48\textwidth]{E4_matrix.png}
+\caption{Left: E1 (analytic model, one world, $n=600$). Right: E4 (learned MLP).}
+\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\textwidth]{E1_example.png}
+\caption{One input (class 0, $c'=1$). Bars are attributions per feature, colored by group. Markers show the ground truth:
+$\blacktriangle$ Q\_N (planted anomaly), $\star$ Q\_C ($c'$ trigger), $\bullet$ Q\_O (discriminative). Zero baseline: discriminative features plus large
+context (grey) attributions. EG: a mixture of everything. Saliency: dominated by context. \N: the planted anomaly. \C: only the trigger.
+\Ofam: exactly the discriminative features.}
+\end{figure}
+
+\paragraph{Reading.}
+\begin{enumerate}
+\item \textbf{Clean diagonal against mechanism-defined ground truth.} Each family is near-perfect on its own question and poor on
+the others. This answers the circularity objection to the MNIST benchmark.
+\item \textbf{No single baseline answers any question best}, and most fail outright on at least one. Every gradient and
+class-agnostic IG method scores 0.00--0.02 on the trigger. Only uniform noise reaches 0.50, by chance: half its random baselines lie
+beyond the threshold.
+\item \textbf{Fusing destroys answers.} The fused map is dominated by \C's very large trigger attribution, so it loses Q\_N (0.13) and degrades
+Q\_O (0.72, below the zero baseline).
+\end{enumerate}
+
+\subsection{Experiments E2, E6, E3: when do single baselines fail?}
+\begin{figure}[H]\centering
+\includegraphics[width=\textwidth]{sweeps.png}
+\caption{Sweeps (analytic model, $n=600$ each). Left, E2: trigger sharpness $s$ vs.\ Q\_C. Middle, E6: anomaly sharpness $\beta$ vs.\ Q\_N.
+Right, E3: context level $m_{\text{ctx}}$ vs.\ Q\_O. The matching family is in black; the other family is dashed grey.}
+\end{figure}
+\begin{itemize}
+\item \textbf{E2.} For soft triggers ($s\le2$) the trigger is partly active and everything finds it, \Ofam{} included. As the trigger
+sharpens, saliency and gradient$\times$input fail by $s=10$--20, IG baselines by $s=5$, and \Ofam{} by $s=5$. \C{} stays at 1.00 for every $s$.
+\textbf{The counterfactual reference is needed exactly when the decisive mechanism is saturated or inactive.}
+\item \textbf{E6.} \N{} stays at 0.94--0.995 for every $\beta$. Gradient methods find anomalies only when the response is soft. The zero baseline improves with
+sharpness but never exceeds 0.50, because it also credits the class-typical discriminative features.
+\item \textbf{E3.} With no context offset, the zero baseline and gradient$\times$input are competitive on Q\_O (0.87). As the always-on context grows,
+they put 31\% and 74\% of their attribution on it and their Q\_O precision falls to 0.69 and 0.24. \Ofam{} stays at 1.00. Mean and EG are
+immune to the context but plateau at 0.77--0.80, because they contrast against all classes rather than $c'$.
+\end{itemize}
+
+\subsection{Experiment E5: contrastive specificity}
+The same kind of inputs, but $c'$ is now a class that is \emph{not} the trigger owner, so the discriminative ground truth changes. \Ofam{} keeps 1.00
+precision on Q\_O and \N{} 0.94 on Q\_N. The best single baselines stay at 0.80 (EG) and 0.45 (zero). The ``why $c$ rather than $c'$'' answer
+follows $c'$.
+
+\subsection{Experiment E4: learned MLP (the stress test)}
+\begin{table}[H]\centering\small
+\begin{tabular}{lccc}
+\toprule
+& Q\_N & Q\_C & Q\_O\\
+\midrule
+\N{} / \C{} / \Ofam & \best{0.76} / 0.59 / 0.35 & 0.92 / \best{0.98} / 0.48 & 0.18 / 0.43 / 0.85\\
+best single method & 0.62 (zero) & 0.97 (saliency) & 0.77 (train-mean)\\
+mix / pooled & 0.31 / 0.31 & 0.45 / 0.46 & \best{0.87} / 0.86\\
+\bottomrule
+\end{tabular}
+\caption{E4, $n=600$. Ground truth is re-validated by intervention on the MLP. Pushing the trigger flips 100\%; Q\_N ground truth now also
+includes the half-raised trigger when the MLP responds to it ($|GT_N|\approx2$).}
+\end{table}
+\paragraph{Reading (honest).} \N{} still clearly wins Q\_N. \C{} wins Q\_C but only narrowly: the MLP learns a \emph{smooth}
+version of the trigger, so local gradients can see it, as in the soft-trigger end of E2. \Ofam{} ties the fused maps on Q\_O. The
+sharp separation of E1 requires mechanisms that are saturated or inactive at the input, as the sweeps show. Learned networks do
+saturate (Part~I's MNIST MLP showed the absence effect), but how much depends on the model.
+
+\subsection{Design iterations (what changed and why)}
+For transparency, these are the protocol changes made during development of the synthetic study. Each was made because a smoke
+test showed an artefact, not because a result was unwelcome.
+\begin{enumerate}
+\item \textbf{Linear class evidence} made saliency the exact answer to Q\_O, a degenerate case. It was made saturating ($\tanh$), as in
+real networks.
+\item \textbf{Isotropic Growing Spheres} in 34-D almost never moves a single coordinate, so it found a 4-feature counterfactual (L2 $\approx$3) instead
+of the true 1-feature minimal change (L2 $\approx$0.6). It was replaced by sparse proposals, a standard counterfactual desideratum.
+\item \textbf{Data-range clipping}: the reference pool had no active triggers, so counterfactual search could never cross the threshold.
+10\% of pool points now carry an active trigger and are labelled by the model's prediction.
+\item \textbf{The softplus anomaly response} kept a large local gradient exactly at anomalies, which made saliency trivially correct. It was made
+saturating, consistent with the other mechanisms. E6 reports the full sharpness range, so readers can see both regimes.
+\item \textbf{Atypical class members} (points pushed into class $c$ by an active trigger) contaminated \N{}. \N{} and \Ofam{} now use the
+typical half of each class, matching the intended ``normal'' semantics.
+\item \textbf{Q\_N ground truth on the MLP}: diagnosis showed that \N's top feature was the half-raised trigger, which the MLP really does respond
+to. Q\_N's ground truth is now defined by intervention over all planted unusual features.
+\end{enumerate}
+
+%======================================================================
+\section{How I understand the results}
+%======================================================================
+
+\paragraph{1. A baseline is a question.} IG with reference $b$ attributes $m(x)-m(b)$. Choosing $b$ therefore chooses the
+counterfactual world that $x$ is compared with: an empty image, an average image, a normal member of the class, the nearest flipped
+input, or a typical rival. The evidence across MNIST, the synthetic world, and even the attack setting says these comparisons
+give systematically different answers, and that each answer is the right one for its own question. ``Which baseline is best?'' has no
+answer. ``Which baseline answers my question?'' does.
+
+\paragraph{2. Why single baselines fail in specific, predictable ways.}
+\begin{itemize}
+\item \textbf{Zero (black) baseline.} It cannot see absence (MNIST region $A$: 0.2\%), and it credits always-on features (synthetic
+context: up to 31\% of its attribution).
+\item \textbf{Mean, blur, EG and uniform.} They contrast against ``everything''. They are reasonable for a generic class contrast (decent Q\_O)
+but cannot answer the within-class question (Q\_N) or find a currently-inactive decisive feature (Q\_C, 0.00--0.02).
+\item \textbf{Gradient methods.} They are local, so saturated or inactive mechanisms are invisible to them.
+\end{itemize}
+
+\paragraph{3. Why not just fuse the three?} The fused map is never best and sometimes much worse. In the synthetic world, the
+counterfactual attribution of the trigger (about 60 logits) swamps the other two answers. On MNIST the fused map is a
+compromise that is 2nd everywhere. The three maps should be reported side by side, as answers to three labelled questions.
+
+\paragraph{4. \C{} vs.\ \Ofam.} They differ when the \emph{nearest} way to become $c'$ is not the \emph{typical} way $c'$
+differs from $c$. The synthetic trigger is the canonical example. On MNIST the nearest morph toward $c'$ and a typical $c'$ digit
+differ mostly by degree, which is why their maps overlap (cosine 0.75--0.91) and why they were interchangeable in attacks. A dataset with genuine
+``shortcut'' mechanisms (triggers, watermarks, spurious patches) is where \C{} should matter most.
+
+\paragraph{5. What Part II adds.} The attack experiments are not needed to argue for three baselines in attribution. What they show is that the
+\emph{IG integrand along a reference path} is useful beyond explanation. It gives descent information where the local gradient and
+query feedback are both uninformative (Experiment S, Table P2-M), and IG from the normal reference tells which edits matter (Experiment V).
+The draft's learned-controller story and the claimed role of \C{} in saturation recovery were not supported.
+
+\paragraph{6. Threats to validity.}
+\begin{itemize}
+\item MNIST and a synthetic world only. The defences in Part~II are synthetic.
+\item The CNN judge is neural and can be lenient (Square's patch noise is accepted). We added a non-neural 3-NN judge for this reason.
+\item The synthetic world was designed to separate the questions. Its value is as a \emph{controlled} demonstration with exact
+ground truth and sweeps showing when the separation holds. E4 shows that the separation narrows on a learned model where the
+mechanisms are smooth.
+\item The \C{} family depends on the counterfactual generator, so generator validity must always be reported (Table~\ref{tab:cf}).
+\end{itemize}
+
+\paragraph{7. Recommended next steps.}
+\begin{enumerate}
+\item A real dataset with a known shortcut (e.g.\ a watermark or patch planted in a fraction of CIFAR-10 images) to test \C{} vs.\ \Ofam{} on a learned model with
+a genuinely inactive decisive feature.
+\item Run the MNIST question$\times$method matrix on a second architecture (the CNN) and a second dataset.
+\item Part~II: real masking defences (thermometer encoding, JPEG), and the zeroed-observation controller ablation.
+\item For the paper: present ``three labelled maps'' as the output format, and state the fusion result as a negative result.
+\end{enumerate}
+
+%======================================================================
+\appendix
+\section{Files and commands}
+{\footnotesize
+\begin{longtable}{p{6.4cm}p{8.6cm}}
+\toprule
+path & content \\
+\midrule
+\texttt{tri\_ref\_mnist/run\_tri\_ig.py} & per-example tri-reference figures (detail, grid, opponents) \\
+\texttt{tri\_ref\_mnist/eval\_cf.py} & counterfactual-generator comparison (Table~\ref{tab:cf}) \\
+\texttt{tri\_ref\_mnist/benchmark.py} & Experiments P1-B and P1-A; outputs in \texttt{outputs\_benchmark/} \\
+\texttt{tri\_ref\_attack/run\_attacks.py} & \texttt{train} (controller), \texttt{main}, \texttt{ablate} \\
+\texttt{tri\_ref\_attack/run\_validity.py} & Experiment V (\texttt{outputs/validity.txt}, \texttt{validity\_bars.png}) \\
+\texttt{tri\_ref\_attack/run\_saturation.py} & Experiment S (\texttt{outputs/saturation.txt}) \\
+\texttt{tri\_ref\_attack/fig\_validity\_examples.py} & qualitative validity figure \\
+\texttt{tri\_ref\_attack/explore\_*.py} & exploratory runs; logs in \texttt{outputs/explore/} \\
+\texttt{tri\_ref\_synthetic/run.py} & E1--E6 (\texttt{outputs/summary.txt}, \texttt{results.json}) \\
+\texttt{tri\_ref\_synthetic/plot\_sweeps.py} & sweep figure \\
+\bottomrule
+\end{longtable}}
+
+All commands run on \texttt{gl1014} with \texttt{\~{}/.conda/envs/RL/bin/python} (PyTorch 2.5.1):
+\begin{verbatim}
+cd tri_ref_mnist
+python benchmark.py --pairs 1-7 7-1 3-8 4-9 5-6 0-6 --n-per-pair 25
+cd ../tri_ref_attack
+python run_attacks.py train; python run_attacks.py main
+python run_attacks.py ablate
+N_TEST=1000 python run_validity.py
+N_TEST=1000 python run_saturation.py
+cd ../tri_ref_synthetic
+python run.py; python plot_sweeps.py
+\end{verbatim}
+
+\end{document}

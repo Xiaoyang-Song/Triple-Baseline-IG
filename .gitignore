@@ -1,0 +1,10 @@
+tri_ref_mnist/data/
+tri_ref_mnist/checkpoints/
+tri_ref_mnist/outputs/
+__pycache__/
+tri_ref_attack/checkpoints/
+tri_ref_attack/outputs/
+tri_ref_synthetic/outputs/
+
+
+tri_ref_*/
