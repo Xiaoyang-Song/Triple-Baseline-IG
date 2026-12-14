@@ -1,0 +1,11 @@
+population: 300 correct + 102 misclassified
+[1/402] 1s  compl err 0.20
+[51/402] 44s  compl err 0.14
+[101/402] 87s  compl err 0.17
+[151/402] 130s  compl err 0.20
+[201/402] 173s  compl err 0.20
+[251/402] 216s  compl err 0.19
+[301/402] 259s  compl err 0.19
+[351/402] 293s  compl err 0.13
+[401/402] 326s  compl err 0.17
+saved /nfs/turbo/coe-sunwbgt/xysong/Triple-Baseline-IG/triple_ref/mnist/results/questions.npz 328s

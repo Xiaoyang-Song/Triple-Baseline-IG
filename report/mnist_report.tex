@@ -1,0 +1,496 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{booktabs,graphicx,amsmath,amssymb,xcolor,float,caption,enumitem,array}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\usepackage{microtype}
+\usepackage[T1]{fontenc}
+\usepackage{textcomp}
+\usepackage{url}
+\usepackage{framed}
+\definecolor{remarkbg}{RGB}{238,244,252}
+\definecolor{remarkframe}{RGB}{37,125,224}
+\newenvironment{remarkbox}[1]{%
+  \def\FrameCommand{\fboxsep=9pt\fboxrule=0.8pt\fcolorbox{remarkframe}{remarkbg}}%
+  \MakeFramed{\advance\hsize-\width\FrameRestore}\noindent\textbf{#1}\par\smallskip}%
+  {\endMakeFramed}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{../triple_ref/mnist/figs/}}
+\setlist{itemsep=2pt,topsep=3pt}
+\newcommand{\N}{\textsf{N}}
+\newcommand{\C}{\textsf{C}}
+\newcommand{\Ofam}{\textsf{O}}
+\captionsetup{font=small}
+
+\title{Triple-Reference IG on MNIST:\\[2pt]\large Three references answer three questions in classification}
+\author{Part I (attribution), notation of \texttt{Integrated\_Gradient\_Methods.pdf}}
+\date{14 December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+The assembly toy showed, for a regression score, that the three reference families answer three
+different questions. Here we test the same claim for image classification.
+For a test image read as class $c$ with contrast class $k$, we explain $f=z_c-z_k$.
+\N{} is the routine input of the predicted class (``what is atypical?''), \Ofam{} is the contrast class
+(``what must change?'') and \C{} is a local box (``what is the decision sensitive to?'').
+Each question has its own intervention test on the top pixels of a heatmap, with replacement values
+from held-out images.
+On 300 correct and 102 misclassified test images, \N{} wins its own test by 0.26--0.30 (gap closed)
+and \Ofam{} wins its own by 0.23--0.25 (flip rate) over the best of seven baseline methods. All
+bootstrap intervals exclude zero. \C{} wins its test only narrowly (+0.01) at small and medium
+radii and ties with SmoothGrad at $r=0.5$: the gradient and SmoothGrad are already local methods,
+as the toy showed. No baseline method does well on more than one question.
+Part~B is a case study in attack forensics (a 1 attacked to read 7). There \Ofam{} with the nearest
+clean 1s localizes both a dense and a patch attack, and each baseline method only one of them.
+\end{abstract}
+
+% =====================================================================
+\section{Summary}
+
+\subsection*{The references in a classification problem}
+Attribution with IG splits $f(x)-f(b)$, so the reference decides which comparison is explained.
+In classification an explanation is contrastive (``why class $c$ rather than $c'$?''), and each
+reference answers a different contrastive question:
+
+\begin{table}[H]\centering\small
+\begin{tabular}{@{}l L{3.4cm} L{4.6cm} L{3.6cm}@{}}
+\toprule
+ & reference in classification & question & in the toy \\ \midrule
+\N{} & routine inputs of the class the model predicted & Is this a normal member of the class the model chose? What is atypical? & history of the same process \\
+\Ofam{} & inputs of the \emph{contrast class}, the outcome compared against or wanted & What separates $x$ from the contrast class, i.e.\ what must change? & good parts (the desired outcome) \\
+\C{} & small perturbations around $x$ & How sensitive and how robust is the decision? & local box \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Choosing the contrast class.} In the toy, \Ofam{} was the desired outcome. In classification
+\Ofam{} is the \emph{contrast class}, the class the prediction is compared with, and its choice depends on
+whether the prediction is right:
+\begin{itemize}[leftmargin=*]
+\item \textbf{Misclassified} (true class known): the contrast class is the \emph{true} class. This is the toy's
+meaning exactly: the desired outcome, and what must change to reach it.
+\item \textbf{Correct prediction}: the true class equals the predicted class, so $f=z_c-z_c=0$ and
+there is nothing to compare against. The contrast class is then the \emph{runner-up}, the class the model ranked second,
+its closest competitor. The question becomes verification rather than repair. This choice comes from
+the model's own output, so it needs no label and can be used in deployment. Any other class of
+interest can be chosen instead.
+\end{itemize}
+The computation is the same in both cases: the \Ofam{} map always shows the evidence in $x$ that
+favours the predicted class over the contrast class. What changes is how that evidence is read:
+
+\begin{table}[H]\centering\small
+\begin{tabular}{@{}l L{6.2cm} L{6.2cm}@{}}
+\toprule
+ & correct prediction & misclassified \\ \midrule
+contrast class & runner-up (closest competitor) & true class (desired answer) \\
+question & ``why 5 and not 3?'' & ``why 6 and not 0, and what would fix it?'' \\
+the map shows & \textbf{supporting evidence}: what legitimately keeps $x$ away from its competitor &
+\textbf{misleading evidence}: what pushed $x$ into the wrong class, i.e.\ the pixels to correct \\
+use & \emph{verify}: is the evidence in sensible places (right for the right reasons)? Is the margin
+brittle? & \emph{debug}: change these pixels and the model gives the right answer \\
+a flip means & the correct answer is lost (61\% of images, $k\le100$) & the error is undone (95\%) \\
+\bottomrule
+\end{tabular}
+\end{table}
+\noindent In short: for a correct prediction \Ofam{} shows the evidence that keeps the answer right,
+and for an error the evidence that made it wrong.
+
+
+\begin{remarkbox}{Main result (Part A): each reference wins its own question}
+\begin{itemize}[leftmargin=*]
+\item \textbf{\N{} answers ``what is atypical?''.} Putting typical class-$c$ values into \N's top
+pixels closes 0.29 of the gap to the typical class level (correct predictions; 0.48 for errors). The
+best baseline method closes none of it ($\le 0$; 0.22 for errors). Difference $+0.30$ [0.24, 0.35] and $+0.26$
+[0.24, 0.28].
+\item \textbf{\Ofam{} answers ``what must change?''.} Putting contrast-class values into \Ofam's top pixels flips
+the decision in 61\% of cases (95\% for errors). The best baseline method reaches 36\% (73\%).
+Difference $+0.25$ [0.23, 0.27] and $+0.23$ [0.17, 0.28].
+\item \textbf{\C{} answers ``what is it sensitive to?''.} Its top pixels carry the largest share of the
+output variance under local noise at $r=0.05$ and $0.2$, but only 0.01 more than the gradient or
+SmoothGrad; at $r=0.5$ SmoothGrad ties.
+\item \textbf{Each baseline method fits at most one question.} Gradient, SmoothGrad and IG$^2$ do well
+only on \C's test. IG from black, from the mean image and Expected Gradients are mid-ranked on
+\Ofam's test and poor on the other two. None does well on \N's test.
+\end{itemize}
+\end{remarkbox}
+
+\paragraph{What this shows.} The three references give three different heatmaps for the same image
+(Fig.~\ref{fig:qheat}), and each is the best answer to its own question. That is the classification
+counterpart of the toy's result. \C's question is also answered well by existing local methods. As
+in the toy, \C's contribution is to state the radius explicitly and to fit into the same framework
+as \N{} and \Ofam, not to beat them on accuracy.
+
+% =====================================================================
+\section{Part A: three questions on ordinary test images}
+
+\subsection{Setup}
+\begin{itemize}[leftmargin=*]
+\item \textbf{Model and images.} The same CNN (test accuracy 98.98\%). 300 randomly chosen correctly
+classified test images of all digits, and all 102 misclassified ones.
+\item \textbf{Score.} $f=z_c-z_k$ with $c$ the predicted class and contrast class $k$: the runner-up class if the
+prediction is correct, the true class if it is wrong. $f(x)>0$ by construction.
+\item \textbf{References} (training images that the model reads as their own class; 128 each; IG with
+64 steps; completeness error at most 0.31 logit):
+\N{} = class-$c$ images, random or the 128 nearest to $x$;
+\Ofam{} = class-$k$ images, random or nearest;
+\C{} = $x+rU$, $U\sim\text{Uniform}[-1,1]^{784}$, $r\in\{0.05,0.2,0.5\}$.
+The heatmap of \N{} and \Ofam{} is the mean attribution. For \C{} it is the per-pixel std of the
+attribution over the box (the leverage).
+\item \textbf{Baseline methods.} Gradient; SmoothGrad ($\sigma=0.15$); Gradient$\times$Input; IG from a
+black image; IG from the mean training image; Expected Gradients (256 training images, all classes);
+IG$^2$ (normalized gradient descent on $f$ until $f\le-1$).
+\end{itemize}
+
+\subsection{What each map means}
+IG from a reference distribution $P$ explains $f(x)-\mathbb{E}_{b\sim P}f(b)$ (completeness), so each
+map splits a different difference across the pixels.
+\begin{itemize}[leftmargin=*]
+\item \textbf{\N{}} splits $f(x)-\mathbb{E}_\N f$: how far $x$ is from a \emph{typical} member of the
+predicted class, and where. A large difference flags $x$ as an unusual member of its class; the map
+shows where it is unusual. A small difference means $x$ looks normal \emph{to the model}. That is
+reassuring but not proof of correctness: a 0 drawn to look exactly like a normal 6 would pass this
+check. \N{} catches errors that look strange, not confident, typical-looking ones.
+\item \textbf{\Ofam{}} splits $f(x)-\mathbb{E}_\Ofam f$: how far $x$ is from the contrast class, and which pixels
+carry that difference. Its two readings, verification and repair, are given in Section~1.
+\item \textbf{\C{}} uses $b=x+rU$. For a small box, IG from $b$ is about
+$-rU_i\,\partial f/\partial x_i$ per pixel. $U$ is symmetric, so the \emph{mean} over the box cancels to
+about zero (completeness agrees: $f(x)-\mathbb{E}f(x+rU)\approx0$). The informative summary is the
+\emph{std} over the box, about $(r/\sqrt3)\,|\partial f/\partial x_i|$: how far pixel $i$ alone can swing
+$f$ when the image wobbles by $\pm r$ (the \emph{leverage}). As $r\to0$ this is $|$gradient$|$, and at
+larger $r$ it averages the gradient over the box, close to SmoothGrad. \C{} therefore answers the
+question that local methods already answer, but with an explicit radius.
+\end{itemize}
+
+\subsection{One test per question}
+\paragraph{How an attribution is judged.} The same three steps are used for every question:
+\begin{enumerate}[leftmargin=*]
+\item \textbf{Find the quantity the question is about,} e.g.\ for \N{} the gap
+$m_c-f(x)$ between $x$ and the typical level of its class. Images with no gap ($|$gap$|\le1$ logit) are
+skipped, since there is nothing to explain.
+\item \textbf{Act on the map's top-$k$ pixels} in the way the question implies, and measure how much of
+that quantity they account for.
+\item \textbf{Compare with other maps at the same $k$.} Any map accounts for more as $k$ grows, so
+there is no absolute pass mark: a map is good if it accounts for more than the alternatives with the
+same pixel budget. We use $k\in\{10,25,50,100\}$ (1--13\% of the image), average over $k$ and images,
+and report the reference minus the best baseline method with a paired bootstrap interval.
+\end{enumerate}
+Pixels are ranked by $|$value$|$. Replacement values come from \emph{held-out} test images (the 16
+nearest to $x$ of the relevant class, averaged, excluding $x$), never from the training images that
+built the references, so a reference cannot win by copying its own values. In deployment only step~1
+and the map are needed; steps 2--3 validate that the map can be trusted.
+\begin{table}[H]\centering\small
+\begin{tabular}{@{}l L{5.6cm} L{6.1cm}@{}}
+\toprule
+question & test & score \\ \midrule
+\N: what is atypical? & \emph{normalize}: top-$k$ pixels $\leftarrow$ typical class-$c$ values &
+gap closed, $\dfrac{f(x_k)-f(x)}{m_c-f(x)}$; $m_c$ = mean $f$ over held-out class-$c$ images (images with $|m_c-f(x)|<1$ skipped) \\[2pt]
+\Ofam: what must change? & \emph{repair}: top-$k$ pixels $\leftarrow$ contrast-class values &
+flip rate $\Pr[f(x_k)<0]$, and gap closed toward the contrast-class level $m_k$ \\[2pt]
+\C: what is it sensitive to? & \emph{fidelity}: noise $\varepsilon\sim U[-r,r]^{784}$ on the top-$k$ pixels only &
+$\operatorname{Var} f(x+\varepsilon\odot 1_{\text{top-}k}) \,/\, \operatorname{Var} f(x+\varepsilon)$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Notes on the three scores.}
+\begin{itemize}[leftmargin=*]
+\item \textbf{Normalize moves $f$ toward typical, not upward.} If $x$ scores below its class's typical
+level, normalizing raises $f$; if above, it lowers $f$. A score of 1 means $x_k$ scores like a normal
+member of the class, and a negative score means it moved further away. For an error, e.g.\ a 0 read as
+6, \N{} is typical 6s: normalizing makes the image a more typical \emph{6}, so the wrong decision gets
+stronger. It never fixes the error; that is \Ofam's test.
+\item \textbf{Gap closed and flip rate measure different things.} Gap closed,
+$\frac{f(x)-f(x_k)}{f(x)-m_k}$, is the fraction of the way to a \emph{typical contrast-class image} ($m_k$ is far
+beyond the boundary). Flip rate asks only whether the \emph{boundary} $f=0$ was crossed. Where the
+boundary sits within the gap depends on the image: with $m_k=-10$, an image at $f(x)=2$ flips after
+closing $2/12\approx17\%$ of the gap, and one at $f(x)=12$ needs $12/22\approx55\%$. Errors sit near
+the boundary, so flips are easy there (\N's map flips 35\% of errors while closing only 4\% of the gap).
+Flip rate is the practical question; gap closed is the cleaner measure because it does not depend on
+the threshold. \Ofam{} wins both.
+\item \textbf{Fidelity tends to 1 for every map as $k$ grows.} At $k=784$ the two variances are the
+same. For small noise, fidelity $\approx\sum_{\text{top-}k}g_i^2/\sum_i g_i^2$: the share of the local
+sensitivity carried by the chosen pixels. The best case is high fidelity at \emph{small} $k$.
+\end{itemize}
+
+\subsection{Results}
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{figQ1_heatmaps.pdf}
+\caption{Heatmaps for five test images (two correct, three misclassified, chosen at random).
+\N{}, \Ofam{} and \C{} give visibly different maps for the same image, because they answer different
+questions. In row~3 (a 0 read as 6, contrast class 0), for example, \Ofam{} marks the top stroke, which is what
+must change for a 0. \N{} instead marks where this image departs from typical 6s.}
+\label{fig:qheat}
+\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{figQ2_matrix.pdf}
+\caption{Question $\times$ method matrix. Each \emph{column} is one question's test and each
+\emph{row} a heatmap method; a cell says how well that method's map answers that question (higher is
+better). Read one column at a time: shading is relative within the column. The coloured outline marks
+the reference built for that question, and bold the best score in the column. The claim holds where
+bold sits inside the outline: everywhere except \C{} at $r=0.5$, where SmoothGrad is level or slightly
+ahead. Left: correct predictions (contrast = runner-up); right: errors (contrast = true class).}
+\label{fig:qmatrix}
+\end{figure}
+
+\begin{table}[H]\centering\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+test & correct predictions ($n=300$) & misclassified ($n=102$) \\ \midrule
+normalize (\N) & \N{} nearest $-$ gradient: $+0.30$ [0.24, 0.35] & \N{} nearest $-$ SmoothGrad: $+0.26$ [0.24, 0.28] \\
+repair, flip rate (\Ofam) & \Ofam{} nearest $-$ Exp.\ Gradients: $+0.25$ [0.23, 0.27] & \Ofam{} nearest $-$ SmoothGrad: $+0.23$ [0.17, 0.28] \\
+repair, gap closed (\Ofam) & $+0.14$ [0.13, 0.15] & $+0.19$ [0.18, 0.21] \\
+fidelity $r=0.05$ (\C) & \C{} $-$ gradient: $+0.014$ [0.012, 0.016] & $+0.009$ [0.006, 0.011] \\
+fidelity $r=0.2$ (\C) & \C{} $-$ SmoothGrad: $+0.014$ [0.012, 0.015] & $+0.011$ [0.008, 0.014] \\
+fidelity $r=0.5$ (\C) & \C{} $-$ SmoothGrad: $-0.001$ [$-0.003$, 0.002] & $-0.005$ [$-0.009$, $-0.001$] \\
+\bottomrule
+\end{tabular}
+\caption{Own reference minus the best baseline method on that test (paired over images, 95\%
+bootstrap interval).}
+\end{table}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{figQ3_curves.pdf}
+\caption{The three tests against $k$, all 402 images. \N's pixels are the only ones that make the
+image more typical. Replacing \Ofam's pixels with typical values makes it \emph{less} typical, because
+they are the pixels where $x$ is most unlike the contrast class. \Ofam's pixels flip the decision fastest.}
+\label{fig:qcurves}
+\end{figure}
+
+\paragraph{Reading the matrix.}
+\begin{itemize}[leftmargin=*]
+\item \textbf{\N{} and \Ofam{} are not interchangeable.} \Ofam's pixels \emph{lower} typicality
+($-0.28$ for correct predictions), and \N's pixels barely flip the decision (8--10\%). They answer
+opposite questions.
+\item \textbf{Nearest references help} for both \N{} and \Ofam{} (the paper's context kernel). The
+nearest images differ from $x$ mainly in the relevant pixels, not in overall shape.
+\item \textbf{\C{} sits with the local methods.} \C{}, the gradient, SmoothGrad and IG$^2$ score
+0.50--0.60 on fidelity. The other baseline methods, which integrate from distant baselines, score
+0.35--0.48. This matches the toy, where the gradient equals \C{} at $r\to0$ and SmoothGrad equals \C{}
+at one radius.
+\item \textbf{Errors are easier to explain.} For misclassified images, \Ofam{} (contrast = true class)
+flips 95\% back to the true class, and every method does better than on correct predictions. The
+errors lie close to the decision boundary.
+\item \textbf{Each baseline row is strong in at most one block.} Gradient, SmoothGrad and IG$^2$ are
+dark only in the \C{} columns. IG from the mean image and Expected Gradients are mid-ranked on repair.
+IG from black and Gradient$\times$Input are pale nearly everywhere. No baseline helps on normalize.
+\end{itemize}
+
+\subsection{Worked example: a 0 read as 6}
+Row~3 of Fig.~\ref{fig:qheat}: predicted class 6, contrast class 0 (the true class), $f=z_6-z_0$ small and
+positive.
+\begin{table}[H]\centering\small
+\begin{tabular}{@{}l L{3.3cm} L{4.6cm} L{4.2cm}@{}}
+\toprule
+reference & question & acting on its top pixels & over all 102 errors \\ \midrule
+\N{} (typical 6s) & why is this a strange 6? & typical-6 values: $x$ becomes a more normal 6, the error gets \emph{stronger} & closes 0.48 of the gap; best baseline 0.22 \\
+\Ofam{} (typical 0s) & what would make it a 0? & typical-0 values: the decision flips back to 0 & flips 95\%; best baseline 73\% \\
+\C{} (box, $\pm r$) & where is the decision fragile? & small noise there moves $f$ most & 0.57--0.59; ties with gradient and SmoothGrad \\
+\bottomrule
+\end{tabular}
+\end{table}
+\noindent The three maps for this image differ, and each wins or ties its own test.
+
+\subsection{Worked example: a correct 5 (runner-up 3)}
+Row~1 of Fig.~\ref{fig:qheat}: $f=z_5-z_3$, large and positive. \N{} (typical 5s) asks whether this is
+a normal 5 and where it is not. \C{} asks where the decision is fragile. \Ofam{} (typical 3s) shows the
+evidence that wins the 5-versus-3 contest; it should sit where 5s and 3s genuinely differ, mainly the
+upper half of the digit, and not on background or borders. \Ofam{} differs from \C{} in a useful way: \C{}
+asks about random wobbles in every direction, \Ofam{} about one meaningful direction, toward a real
+competing class. \C's maps flip only 23--28\% of correct predictions under the contrast-class repair, against
+61\% for \Ofam: they point at different pixels.
+
+% =====================================================================
+\section{Part B: case study, attack forensics}
+Part~B applies the same definitions to one concrete question: a handwritten 1 attacked so that the
+model reads 7. Here \N{} = genuine 7s (routine input of the predicted class), \Ofam{} = clean 1s (the
+contrast class, the true class), \C{} = the $L_\infty$ box, and $f=z_7-z_1$.
+
+A test 1 is attacked so that the CNN reads 7. The explained image is the attacked
+$x=x_{\text{clean}}+\delta$. The clean image is used only for ground truth.
+\N{} = genuine 7s, \Ofam{} = clean 1s, \C{} = $x+r\,U$ with $U\sim\text{Uniform}[-1,1]^{784}$,
+which is exactly the $L_\infty$ threat-model ball. \N{} and \Ofam{} are used in two forms: random
+members of the class, and the 128 nearest to $x$ (the paper's context kernel).
+
+\begin{table}[H]\centering\small
+\begin{tabular}{@{}l L{4.2cm} L{5.4cm} l@{}}
+\toprule
+ & question for the attacked image & what it found & best evidence \\ \midrule
+\Ofam{} & What must change for $x$ to be read as 1? & the attack itself: matches the true change on both attacks & Fig.~\ref{fig:table}, \ref{fig:repair} \\
+\N{} & Is this a normal 7? & no: the 1's stem is evidence against 7; flags the patch attack & Fig.~\ref{fig:examples}, \ref{fig:detect} \\
+\C{} & How fragile is the 7 decision? & very fragile under the dense attack, robust under the patch & Fig.~\ref{fig:detect} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{remarkbox}{Case-study findings}
+\begin{enumerate}[leftmargin=*]
+\item \textbf{One reference localizes both attack types.} \Ofam{} (nearest 1s) has cosine 0.83 (PGD)
+and 0.97 (patch) with the ground truth, and puts 80\% of its mass in the patch. Each baseline method
+works on one attack type only: IG$^2$ on PGD (0.82, but 0.26 on the patch) and the mean-image IG on
+the patch (0.86, but 0.38 on PGD).
+\item \textbf{The repair test agrees.} Restoring \Ofam{}'s top pixels to their clean values turns $x$
+back into a 1 about as fast as the best baseline method on each attack. No single baseline method
+does so on both.
+\item \textbf{The context kernel matters.} \Ofam{} from the \emph{nearest} 1s beats random 1s on PGD
+(0.83 against 0.50). The nearest clean 1s approximate the unknown clean image.
+\item \textbf{\N{} and \C{} catch different attacks.} \C's fragility flags the dense attack, and \N's
+atypicality flags the patch; together they detect both. This is on par with the best baseline
+combination (margin plus gradient norm), so the gain here is in interpretability rather than accuracy.
+\end{enumerate}
+\end{remarkbox}
+
+\paragraph{Caveat.} One undefended CNN, one digit pair (1 read as 7), two attacks. The true class is
+assumed known for \Ofam{}. The ground-truth map is itself an IG (from $x_{\text{clean}}$ to $x$),
+which could favour path methods. The repair test does not depend on that choice and gives the same
+ranking.
+
+
+\subsection{Setup}
+\begin{itemize}[leftmargin=*]
+\item \textbf{Model.} CNN (two conv layers, two dense layers) trained on clean MNIST, test accuracy
+98.98\%. Pixels in $[0,1]$.
+\item \textbf{Population.} Test 1s read correctly are attacked toward 7. The first 300 successes are
+kept: PGD success rate 0.90, patch 0.88. Median $f$: clean $-11.8$; attacked $+6.6$ (PGD) and $+2.9$
+(patch).
+\item \textbf{Attacks.} PGD: targeted, $L_\infty$, $\varepsilon=0.2$, 100 steps of 0.01.
+Patch: $8\times8$ square at rows/columns 3--10 (top-left, where a 7's bar would start), optimized
+with Adam for 300 steps. A patch at the top-right or bottom-left almost never succeeded, so the patch
+is partly a visible bar, not pure noise.
+\item \textbf{References} (128 samples each, IG with 64 midpoint steps):
+\N{} = genuine training 7s (read as 7), random or nearest to $x$;
+\Ofam{} = clean training 1s, random or nearest;
+\C{} = $x+rU$, $r\in\{0.01,0.05,0.1,0.2,0.3,0.5\}$.
+Completeness error at most 0.25 logit, about 1\% of the typical $|f(x)-f(b)|\approx20$.
+\item \textbf{Baseline methods.} Gradient; SmoothGrad ($\sigma=0.15$); Gradient$\times$Input;
+IG from a black image; IG from the mean clean 1; Expected Gradients (256 training images, all
+classes); IG$^2$ (simplified GradPath: normalized gradient descent on $f$ until $x$ is read as 1
+with margin 2).
+\item \textbf{Ground truth and metrics.}
+\emph{Localization}: cosine between a method's map on $x$ and IG from $x_{\text{clean}}$ to $x$,
+the exact contribution of the attack. For the patch, also the share of $|$attribution$|$ inside it.
+\emph{Repair}: restore the top-$k$ pixels of a map to their clean values; is $x$ read as 1 again?
+\emph{Detection}: AUROC between the 300 attacked 7s and 300 genuine test 7s.
+\end{itemize}
+
+% =====================================================================
+
+\subsection{Results}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{fig1_examples.pdf}
+\caption{One attacked image per attack, the median by the \Ofam{} (nearest 1s) cosine. Red pushes
+toward 7, blue toward 1. \Ofam{} (nearest 1s) reproduces the ground truth. \N{} (nearest 7s) shows
+the 1's stem in blue: the evidence that this is not a normal 7. \C{}'s std is spread over the
+image. It measures leverage, not location.}
+\label{fig:examples}
+\end{figure}
+
+\paragraph{\Ofam: what must change for $x$ to be read as 1?}
+\begin{figure}[H]\centering
+\includegraphics[width=0.85\linewidth]{fig2_method_table.pdf}
+\caption{Localization and repair, for every method. The first five rows are the triple
+references, the rest are baseline methods.}
+\label{fig:table}
+\end{figure}
+
+\begin{itemize}[leftmargin=*]
+\item \textbf{\Ofam{} (nearest 1s) is the only map that is right on both attacks.} Its cosine with
+the ground truth is 0.83 on PGD and 0.97 on the patch. Across images the spread is small (sd 0.10
+and 0.03).
+\item \textbf{Baseline methods split by attack type.} IG$^2$ follows the gradient back to a 1, which
+undoes a dense gradient attack (0.82). On the patch it wanders off it (0.26). The mean-image IG and
+Expected Gradients compare $x$ with average images, which locates a large local change (0.86, 0.72)
+but not a dense one (0.38, $-0.15$). The black-baseline IG and Gradient$\times$Input mostly
+highlight the digit itself.
+\item \textbf{The nearest neighbours carry the gain on PGD.} The 128 nearest clean 1s are close to
+the unknown $x_{\text{clean}}$, so IG from them isolates $\delta$. Random 1s mix in shape differences
+(0.50). On the patch both work (0.97, 0.91).
+\end{itemize}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.9\linewidth]{fig3_repair.pdf}
+\caption{Repair test. The top-$k$ pixels of each map (on $x$) are restored to their clean values.
+On PGD, \Ofam{} (nearest 1s) and IG$^2$ are the fastest (0.49, 0.50 at $k=40$; the true $\delta$
+reaches 0.64). On the patch, \Ofam{} ties with Expected Gradients and the mean-image IG (0.61, 0.61,
+0.53 at $k=10$), while IG$^2$ and the gradient barely help (0.03).}
+\label{fig:repair}
+\end{figure}
+
+\paragraph{\N: is this a normal 7?}
+The attacked image has a far lower 7-margin than routine 7s, so \N's attributions sum to a negative
+number: $-7.0$ (PGD) and $-10.5$ (patch) on average. The map shows what makes $x$ \emph{less} of a 7
+than a normal 7: mostly the 1's stem and the missing bar, in blue in Fig.~\ref{fig:examples}.
+\N{} therefore answers with the genuine content of the image, not with the perturbation. Its cosine
+with $\delta$'s contribution is low ($-0.34$ to $0.55$). Its map also changes little between the clean
+and the attacked image (cosine 0.79 on PGD and 0.69 on the patch, against 0.41 and 0.22 for
+\Ofam{}). As an anomaly score, the norm of \N's mean map separates attacked from genuine 7s with
+AUROC 0.91 (PGD) and 0.98 (patch).
+
+\paragraph{\C: how fragile is the 7 decision?}
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{fig4_detection.pdf}
+\caption{Left: relative drop of $f$ over the \C{} box, $(f(x)-\mathbb{E}f(b))/|f(x)|$, which equals
+\C's total attribution divided by $|f(x)|$. Median and interquartile range. Right: detection AUROC.
+\N{}+\C{} takes, for each image, the larger of the two scores' percentiles among genuine 7s.}
+\label{fig:detect}
+\end{figure}
+
+\begin{itemize}[leftmargin=*]
+\item \textbf{Dense attack: fragile.} Within the threat-model ball ($r=\varepsilon=0.2$) the box
+loses 30\% of the 7-margin, against 8\% for genuine 7s. At $r=0.1$ the two groups no longer overlap
+(AUROC 1.00). The gradient norm, which is the $r\to0$ limit of \C's spread, already gives 0.99.
+\item \textbf{Patch attack: not fragile.} Random noise even makes the patch slightly \emph{more}
+convincing ($-2$\% at $r=0.2$), so \C{} cannot detect it. \N{} can.
+\item \textbf{Combined.} \N{}+\C{} reaches 1.00 (PGD) and 0.97 (patch). Margin plus gradient norm
+reaches 0.98 and 0.97, and the margin alone 0.90 and 0.98. For this undefended CNN the attacks
+leave a low margin, which is easy to detect by itself.
+\end{itemize}
+
+% =====================================================================
+
+% =====================================================================
+\section{Comparison with the toy}
+\begin{itemize}[leftmargin=*]
+\item \textbf{Same logic.} Each reference answers its own question, and every baseline method
+matches at most one answer. Here the strongest evidence is \Ofam's localization across two attack
+types.
+\item \textbf{What \Ofam{} means.} In the toy the good parts were both the desired outcome and the
+opposite of the current one. In classification \Ofam{} is the contrast class, here the true class.
+\item \textbf{IG from the mean reference.} In the toy it reproduced \N's mean exactly. Here it does
+not: the CNN is strongly nonlinear, so IG from the mean image differs from the mean of IG over the
+images.
+\item \textbf{Choosing \C's box.} The uniform pixel box is the natural \C{} for an $L_\infty$ attack,
+because it is the threat-model ball. In the earlier station scenario (archived in
+\path{triple_ref/mnist/archive_station/}) the same box was dominated by background noise. There, only a
+smooth, stroke-coherent box gave a meaningful \C. The box must match the perturbations that are
+physically meaningful.
+\end{itemize}
+
+\begin{itemize}[leftmargin=*]
+\item \textbf{The local question is shared with existing methods.} In the toy the gradient equalled
+\C{} at $r\to0$ and SmoothGrad equalled \C{} at one radius. Part~A finds the same on images: \C{} beats
+them only by about 0.01.
+\end{itemize}
+
+\section{Limitations}
+\begin{itemize}[leftmargin=*]
+\item One small CNN on MNIST. Part~A uses random correct images and every misclassified one; Part~B
+uses one class pair and two attacks.
+\item The tests use $|$value$|$ rankings and pixel replacement with averaged neighbours. Other
+replacement schemes, such as blurring or inpainting, could change the absolute numbers.
+\item \C's fidelity test perturbs with the same kind of box that defines \C, so \C{} is tested on its
+own terms. The fact that the gradient and SmoothGrad come within 0.01 is the honest summary.
+\item \Ofam{} needs a contrast class: the true class for errors, the runner-up otherwise. Part~B assumes
+the true class is known.
+\end{itemize}
+
+\section*{Reproduction}
+Code in \path{triple_ref/mnist/} (GPU parts run on a Great Lakes V100).
+Part~A: \texttt{run\_questions.py} ($\approx$6\,min) and \texttt{make\_figures\_questions.py}.
+Part~B: \texttt{run\_attack.py}, \texttt{run\_detect\_n.py}, \texttt{run\_repair.py}, then
+\texttt{analyze\_attack.py} and \texttt{make\_figures\_attack.py}.
+Shared: \texttt{common.py}, \texttt{train.py}. Results are in \path{triple_ref/mnist/results/}.
+
+\end{document}

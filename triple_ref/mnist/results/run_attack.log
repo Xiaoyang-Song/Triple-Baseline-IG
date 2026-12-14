@@ -1,0 +1,17 @@
+pools: clean 1s 6742, genuine 7s 6233
+[pgd] success 0.90; population 300; f(x_adv) median 6.57
+  [1/300] 1s  completeness err 1.46e-01
+  [51/300] 43s  completeness err 1.22e-01
+  [101/300] 86s  completeness err 1.40e-01
+  [151/300] 128s  completeness err 1.27e-01
+  [201/300] 170s  completeness err 1.47e-01
+  [251/300] 212s  completeness err 1.51e-01
+[pgd] saved /nfs/turbo/coe-sunwbgt/xysong/Triple-Baseline-IG/triple_ref/mnist/results/attack_pgd.npz  260s
+[patch] success 0.88; population 300; f(x_adv) median 2.92
+  [1/300] 2s  completeness err 1.38e-01
+  [51/300] 44s  completeness err 1.59e-01
+  [101/300] 86s  completeness err 1.54e-01
+  [151/300] 128s  completeness err 1.31e-01
+  [201/300] 170s  completeness err 1.70e-01
+  [251/300] 212s  completeness err 1.37e-01
+[patch] saved /nfs/turbo/coe-sunwbgt/xysong/Triple-Baseline-IG/triple_ref/mnist/results/attack_patch.npz  261s
