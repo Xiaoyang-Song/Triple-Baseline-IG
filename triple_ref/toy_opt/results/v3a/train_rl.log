@@ -1,0 +1,20 @@
+[rl_ks_s0] upd    0  val succ 0.787 cost 1.15 evals 3428 ret 0.528  2s
+[rl_ks_s0] upd   20  val succ 0.760 cost 1.13 evals 4350 ret 0.399  26s
+[rl_ks_s0] upd   40  val succ 0.820 cost 1.07 evals 2222 ret 0.765  49s
+[rl_ks_s0] upd   60  val succ 0.780 cost 1.05 evals 1337 ret 0.791  72s
+[rl_ks_s0] upd   80  val succ 0.760 cost 1.11 evals 1485 ret 0.706  94s
+[rl_ks_s0] upd  100  val succ 0.773 cost 1.08 evals 1399 ret 0.758  115s
+[rl_ks_s0] upd  120  val succ 0.793 cost 1.08 evals 1225 ret 0.812  134s
+[rl_ks_s0] upd  140  val succ 0.800 cost 1.04 evals 1231 ret 0.845  153s
+[rl_ks_s0] upd  160  val succ 0.827 cost 1.04 evals 1275 ret 0.885  171s
+[rl_ks_s0] upd  180  val succ 0.820 cost 1.06 evals 1226 ret 0.870  188s
+[rl_ks_s0] upd  200  val succ 0.820 cost 1.05 evals 1215 ret 0.879  207s
+[rl_ks_s0] upd  220  val succ 0.820 cost 1.05 evals 1297 ret 0.869  227s
+[rl_ks_s0] upd  240  val succ 0.840 cost 1.05 evals 1391 ret 0.896  244s
+[rl_ks_s0] upd  260  val succ 0.807 cost 1.06 evals 1275 ret 0.842  262s
+[rl_ks_s0] upd  280  val succ 0.840 cost 1.05 evals 1279 ret 0.905  280s
+[rl_ks_s0] upd  300  val succ 0.813 cost 1.07 evals 1305 ret 0.848  297s
+[rl_ks_s0] done 297s
+[rl_noks_s0] upd    0  val succ 0.767 cost 1.13 evals 3254 ret 0.506  1s
+[rl_noks_s0] upd   20  val succ 0.813 cost 1.13 evals 3044 ret 0.615  21s
+[rl_noks_s0] upd   40  val succ 0.827 cost 1.11 evals 2806 ret 0.675  35s

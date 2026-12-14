@@ -1,0 +1,103 @@
+0/600  0s
+50/600  4s
+100/600  7s
+150/600  12s
+200/600  15s
+250/600  18s
+300/600  21s
+350/600  25s
+400/600  28s
+450/600  32s
+500/600  35s
+550/600  38s
+
+episodes 600; reachable under budget (oracle) 527
+strategy                         succ(all) succ(reach)  steps cost/oracle    evals
+GD                                   0.590       0.672   3.34        1.97      113
+GD/cost                              0.580       0.660   3.19        1.72      114
+Adam                                 0.640       0.729   8.07        2.15       26
+copy good                            0.707       0.805   1.88        1.82       80
+copy routine                         0.672       0.765   2.30        1.73       90
+N                                    0.742       0.844   1.81        1.53     2435
+O                                    0.735       0.837   1.92        1.49     1372
+C 0.05                               0.645       0.734   2.39        1.83     4546
+C 0.2                                0.695       0.791   1.74        1.71     3844
+C 0.5                                0.757       0.861   1.66        1.83     3222
+GD, then N on stall                  0.723       0.824   2.91        1.88     2189
+GD, then O on stall                  0.708       0.806   2.77        1.97     1432
+GD, then C 0.5 on stall              0.692       0.787   3.06        2.01     3249
+rule: N if anomalous, else GD        0.723       0.824   1.97        1.67      973
+N (no IG mask)                       0.712       0.810   2.22        1.82      535
+O (no IG mask)                       0.712       0.810   1.97        1.91      328
+
+[sudden drift, good parts on record] reachable n = 95
+   GD                               succ 0.67  cost/oracle 1.98  evals     90
+   GD/cost                          succ 0.68  cost/oracle 1.68  evals     89
+   Adam                             succ 0.73  cost/oracle 2.27  evals     23
+   copy good                        succ 0.87  cost/oracle 1.95  evals     37
+   copy routine                     succ 0.89  cost/oracle 1.59  evals     34
+   N                                succ 0.97  cost/oracle 1.28  evals    998
+   O                                succ 0.94  cost/oracle 1.43  evals   1369
+   C 0.05                           succ 0.74  cost/oracle 1.83  evals   3594
+   C 0.2                            succ 0.78  cost/oracle 1.69  evals   2985
+   C 0.5                            succ 0.85  cost/oracle 1.82  evals   2338
+   GD, then N on stall              succ 0.92  cost/oracle 1.95  evals   1321
+   GD, then O on stall              succ 0.89  cost/oracle 1.95  evals   1364
+   GD, then C 0.5 on stall          succ 0.79  cost/oracle 2.02  evals   2249
+   rule: N if anomalous, else GD    succ 0.96  cost/oracle 1.44  evals    478
+   N (no IG mask)                   succ 0.96  cost/oracle 1.76  evals    200
+   O (no IG mask)                   succ 0.88  cost/oracle 2.28  evals    348
+
+[sudden drift, no good parts] reachable n = 119
+   GD                               succ 0.73  cost/oracle 2.03  evals     85
+   GD/cost                          succ 0.75  cost/oracle 1.75  evals     83
+   Adam                             succ 0.80  cost/oracle 2.05  evals     20
+   copy good                        succ 0.73  cost/oracle 2.03  evals     85
+   copy routine                     succ 0.92  cost/oracle 1.49  evals     28
+   N                                succ 0.99  cost/oracle 1.30  evals    771
+   O                                succ 0.73  cost/oracle 2.03  evals     85
+   C 0.05                           succ 0.80  cost/oracle 1.72  evals   3046
+   C 0.2                            succ 0.83  cost/oracle 1.66  evals   2450
+   C 0.5                            succ 0.87  cost/oracle 1.92  evals   1977
+   GD, then N on stall              succ 0.95  cost/oracle 1.81  evals    867
+   GD, then O on stall              succ 0.73  cost/oracle 2.03  evals     85
+   GD, then C 0.5 on stall          succ 0.82  cost/oracle 2.04  evals   1999
+   rule: N if anomalous, else GD    succ 0.98  cost/oracle 1.41  evals    326
+   N (no IG mask)                   succ 0.98  cost/oracle 1.74  evals    162
+   O (no IG mask)                   succ 0.73  cost/oracle 2.03  evals     85
+
+[slow drift] reachable n = 150
+   GD                               succ 0.55  cost/oracle 2.16  evals    132
+   GD/cost                          succ 0.49  cost/oracle 2.37  evals    138
+   Adam                             succ 0.61  cost/oracle 2.35  evals     29
+   copy good                        succ 0.89  cost/oracle 1.77  evals     35
+   copy routine                     succ 0.58  cost/oracle 2.24  evals    122
+   N                                succ 0.76  cost/oracle 1.83  evals   4004
+   O                                succ 0.96  cost/oracle 1.31  evals   1115
+   C 0.05                           succ 0.61  cost/oracle 2.14  evals   5100
+   C 0.2                            succ 0.73  cost/oracle 2.03  evals   3760
+   C 0.5                            succ 0.81  cost/oracle 1.93  evals   2887
+   GD, then N on stall              succ 0.75  cost/oracle 2.14  evals   3270
+   GD, then O on stall              succ 0.88  cost/oracle 2.08  evals   1750
+   GD, then C 0.5 on stall          succ 0.71  cost/oracle 2.23  evals   3299
+   rule: N if anomalous, else GD    succ 0.70  cost/oracle 2.16  evals   2201
+   N (no IG mask)                   succ 0.65  cost/oracle 2.06  evals   1010
+   O (no IG mask)                   succ 0.90  cost/oracle 1.85  evals    318
+
+[new variant] reachable n = 163
+   GD                               succ 0.74  cost/oracle 1.75  evals     80
+   GD/cost                          succ 0.74  cost/oracle 1.57  evals     80
+   Adam                             succ 0.79  cost/oracle 1.99  evals     21
+   copy good                        succ 0.74  cost/oracle 1.75  evals     80
+   copy routine                     succ 0.74  cost/oracle 1.75  evals     80
+   N                                succ 0.74  cost/oracle 1.75  evals     80
+   O                                succ 0.74  cost/oracle 1.75  evals     80
+   C 0.05                           succ 0.80  cost/oracle 1.70  evals   3009
+   C 0.2                            succ 0.83  cost/oracle 1.59  evals   2450
+   C 0.5                            succ 0.90  cost/oracle 1.79  evals   1685
+   GD, then N on stall              succ 0.74  cost/oracle 1.75  evals     80
+   GD, then O on stall              succ 0.74  cost/oracle 1.75  evals     80
+   GD, then C 0.5 on stall          succ 0.83  cost/oracle 1.84  evals   1976
+   rule: N if anomalous, else GD    succ 0.74  cost/oracle 1.75  evals     80
+   N (no IG mask)                   succ 0.74  cost/oracle 1.75  evals     80
+   O (no IG mask)                   succ 0.74  cost/oracle 1.75  evals     80

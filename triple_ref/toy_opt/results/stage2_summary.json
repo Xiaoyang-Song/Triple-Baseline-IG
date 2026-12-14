@@ -1,0 +1,714 @@
+{
+ "fixed GD": {
+  "success": 0.6091954022988506,
+  "cost_ratio": 1.9144862647501695,
+  "evals": 119.36781609195403,
+  "steps": 3.361635220125786,
+  "sudden drift": {
+   "success": 0.6544117647058824,
+   "cost_ratio": 1.8843355850539554,
+   "evals": 108.82352941176471
+  },
+  "sudden drift, stale good parts": {
+   "success": 0.7522935779816514,
+   "cost_ratio": 1.8196120163621687,
+   "evals": 81.91743119266054
+  },
+  "slow drift": {
+   "success": 0.5040650406504065,
+   "cost_ratio": 2.1087441300829175,
+   "evals": 144.8048780487805
+  },
+  "tooling change": {
+   "success": 0.551948051948052,
+   "cost_ratio": 2.2998227724827256,
+   "evals": 134.87012987012986
+  }
+ },
+ "fixed N": {
+  "success": 0.8448275862068966,
+  "cost_ratio": 1.4510161773273658,
+  "evals": 2758.9310344827586,
+  "steps": 1.5918367346938775,
+  "sudden drift": {
+   "success": 1.0,
+   "cost_ratio": 1.2485128178971163,
+   "evals": 621.0
+  },
+  "sudden drift, stale good parts": {
+   "success": 1.0,
+   "cost_ratio": 1.2594938887543239,
+   "evals": 740.4495412844037
+  },
+  "slow drift": {
+   "success": 0.7642276422764228,
+   "cost_ratio": 1.6417441339628822,
+   "evals": 3927.6666666666665
+  },
+  "tooling change": {
+   "success": 0.6623376623376623,
+   "cost_ratio": 2.210639687333835,
+   "evals": 5142.168831168831
+  }
+ },
+ "fixed O": {
+  "success": 0.8199233716475096,
+  "cost_ratio": 1.6754264500727547,
+  "evals": 3077.245210727969,
+  "steps": 1.658878504672897,
+  "sudden drift": {
+   "success": 0.9705882352941176,
+   "cost_ratio": 1.577815187127328,
+   "evals": 976.5882352941177
+  },
+  "sudden drift, stale good parts": {
+   "success": 0.7981651376146789,
+   "cost_ratio": 1.9729791071617175,
+   "evals": 3510.5412844036696
+  },
+  "slow drift": {
+   "success": 0.8943089430894309,
+   "cost_ratio": 1.3405398429727349,
+   "evals": 1876.121951219512
+  },
+  "tooling change": {
+   "success": 0.6428571428571429,
+   "cost_ratio": 2.177721736169879,
+   "evals": 5585.025974025974
+  }
+ },
+ "fixed C 0.05": {
+  "success": 0.6877394636015326,
+  "cost_ratio": 1.8554519647371654,
+  "evals": 4243.249042145594,
+  "steps": 2.6239554317548746,
+  "sudden drift": {
+   "success": 0.7058823529411765,
+   "cost_ratio": 1.8050902844104693,
+   "evals": 3922.5
+  },
+  "sudden drift, stale good parts": {
+   "success": 0.7889908256880734,
+   "cost_ratio": 1.7226813625649162,
+   "evals": 3022.788990825688
+  },
+  "slow drift": {
+   "success": 0.6260162601626016,
+   "cost_ratio": 1.9891198039944298,
+   "evals": 5056.772357723577
+  },
+  "tooling change": {
+   "success": 0.6493506493506493,
+   "cost_ratio": 1.9732906568268223,
+   "evals": 4740.577922077922
+  }
+ },
+ "fixed C 0.2": {
+  "success": 0.7471264367816092,
+  "cost_ratio": 1.7212169280431513,
+  "evals": 3423.4712643678163,
+  "steps": 1.9230769230769231,
+  "sudden drift": {
+   "success": 0.7573529411764706,
+   "cost_ratio": 1.6973318966339122,
+   "evals": 3147.5
+  },
+  "sudden drift, stale good parts": {
+   "success": 0.8165137614678899,
+   "cost_ratio": 1.5600353205041058,
+   "evals": 2616.6605504587155
+  },
+  "slow drift": {
+   "success": 0.6991869918699187,
+   "cost_ratio": 1.8694823005207337,
+   "evals": 4045.6178861788617
+  },
+  "tooling change": {
+   "success": 0.7272727272727273,
+   "cost_ratio": 1.8692975002609145,
+   "evals": 3741.3311688311687
+  }
+ },
+ "fixed C 0.5": {
+  "success": 0.842911877394636,
+  "cost_ratio": 1.8836994620899177,
+  "evals": 2492.639846743295,
+  "steps": 1.8818181818181818,
+  "sudden drift": {
+   "success": 0.8676470588235294,
+   "cost_ratio": 1.9235053674070852,
+   "evals": 2178.75
+  },
+  "sudden drift, stale good parts": {
+   "success": 0.8807339449541285,
+   "cost_ratio": 1.844152452800756,
+   "evals": 2031.6422018348624
+  },
+  "slow drift": {
+   "success": 0.8048780487804879,
+   "cost_ratio": 1.8802678432159434,
+   "evals": 2957.3414634146343
+  },
+  "tooling change": {
+   "success": 0.8246753246753247,
+   "cost_ratio": 1.8369549853183404,
+   "evals": 2724.974025974026
+  }
+ },
+ "random selection": {
+  "success": 0.8620689655172413,
+  "cost_ratio": 1.8347508422146066,
+  "evals": 2319.984674329502,
+  "steps": 2.4555555555555557,
+  "sudden drift": {
+   "success": 0.9558823529411765,
+   "cost_ratio": 1.7961191112527586,
+   "evals": 1336.889705882353
+  },
+  "sudden drift, stale good parts": {
+   "success": 0.9541284403669725,
+   "cost_ratio": 1.772829040270759,
+   "evals": 1389.7798165137615
+  },
+  "slow drift": {
+   "success": 0.8617886178861789,
+   "cost_ratio": 1.8567753110000365,
+   "evals": 2635.731707317073
+  },
+  "tooling change": {
+   "success": 0.7142857142857143,
+   "cost_ratio": 2.066119442354408,
+   "evals": 3594.3766233766232
+  }
+ },
+ "greedy over all knowledge": {
+  "success": 0.9386973180076629,
+  "cost_ratio": 1.4579162072682879,
+  "evals": 6759.80459770115,
+  "steps": 1.2408163265306122,
+  "sudden drift": {
+   "success": 1.0,
+   "cost_ratio": 1.332862732493198,
+   "evals": 2828.0
+  },
+  "sudden drift, stale good parts": {
+   "success": 1.0,
+   "cost_ratio": 1.2670431610210022,
+   "evals": 2905.8073394495414
+  },
+  "slow drift": {
+   "success": 0.9512195121951219,
+   "cost_ratio": 1.3460207247795926,
+   "evals": 6229.59349593496
+  },
+  "tooling change": {
+   "success": 0.8311688311688312,
+   "cost_ratio": 1.9638720576469906,
+   "evals": 13383.357142857143
+  }
+ },
+ "expert rule": {
+  "success": 0.8486590038314177,
+  "cost_ratio": 1.4687065919891946,
+  "evals": 1170.176245210728,
+  "steps": 1.672686230248307,
+  "sudden drift": {
+   "success": 0.9926470588235294,
+   "cost_ratio": 1.2519685557419062,
+   "evals": 732.0882352941177
+  },
+  "sudden drift, stale good parts": {
+   "success": 0.944954128440367,
+   "cost_ratio": 1.4687065919891946,
+   "evals": 645.4770642201835
+  },
+  "slow drift": {
+   "success": 0.8943089430894309,
+   "cost_ratio": 1.3405398429727349,
+   "evals": 1978.6260162601627
+  },
+  "tooling change": {
+   "success": 0.6168831168831169,
+   "cost_ratio": 2.337070645797919,
+   "evals": 1282.7272727272727
+  }
+ },
+ "data-first rule": {
+  "success": 0.8793103448275862,
+  "cost_ratio": 1.7087878280703785,
+  "evals": 1924.9214559386974,
+  "steps": 1.8518518518518519,
+  "sudden drift": {
+   "success": 0.9779411764705882,
+   "cost_ratio": 1.572839515132288,
+   "evals": 826.0294117647059
+  },
+  "sudden drift, stale good parts": {
+   "success": 0.9174311926605505,
+   "cost_ratio": 1.9943227342586722,
+   "evals": 1510.0275229357799
+  },
+  "slow drift": {
+   "success": 0.9024390243902439,
+   "cost_ratio": 1.335058961165877,
+   "evals": 1516.4715447154472
+  },
+  "tooling change": {
+   "success": 0.7467532467532467,
+   "cost_ratio": 2.2950175253772076,
+   "evals": 3515.2597402597403
+  }
+ },
+ "RL + knowledge state s0": {
+  "success": 0.921455938697318,
+  "cost_ratio": 1.451635155334354,
+  "evals": 1225.683908045977,
+  "steps": 1.207900207900208,
+  "sudden drift": {
+   "success": 0.9852941176470589,
+   "cost_ratio": 1.4710916545228137,
+   "evals": 898.4264705882352
+  },
+  "sudden drift, stale good parts": {
+   "success": 1.0,
+   "cost_ratio": 1.284305637957514,
+   "evals": 779.3669724770642
+  },
+  "slow drift": {
+   "success": 0.9105691056910569,
+   "cost_ratio": 1.3405398429727349,
+   "evals": 1648.4065040650407
+  },
+  "tooling change": {
+   "success": 0.8181818181818182,
+   "cost_ratio": 1.8775246103597985,
+   "evals": 1492.9610389610389
+  }
+ },
+ "RL + knowledge state s1": {
+  "success": 0.9406130268199234,
+  "cost_ratio": 1.4375954947814817,
+  "evals": 1137.3984674329502,
+  "steps": 1.3727087576374746,
+  "sudden drift": {
+   "success": 0.9852941176470589,
+   "cost_ratio": 1.2739200589665098,
+   "evals": 755.1691176470588
+  },
+  "sudden drift, stale good parts": {
+   "success": 1.0,
+   "cost_ratio": 1.3841635660593,
+   "evals": 713.7522935779816
+  },
+  "slow drift": {
+   "success": 0.9512195121951219,
+   "cost_ratio": 1.3241339947659583,
+   "evals": 1240.8699186991869
+  },
+  "tooling change": {
+   "success": 0.8506493506493507,
+   "cost_ratio": 1.8241117132760796,
+   "evals": 1692.1623376623377
+  }
+ },
+ "RL + knowledge state s2": {
+  "success": 0.9252873563218391,
+  "cost_ratio": 1.4135139542584025,
+  "evals": 1103.2624521072796,
+  "steps": 1.2650103519668736,
+  "sudden drift": {
+   "success": 0.9852941176470589,
+   "cost_ratio": 1.349661383621882,
+   "evals": 755.1176470588235
+  },
+  "sudden drift, stale good parts": {
+   "success": 0.9908256880733946,
+   "cost_ratio": 1.225888134305364,
+   "evals": 757.8073394495412
+  },
+  "slow drift": {
+   "success": 0.9349593495934959,
+   "cost_ratio": 1.3241339947659583,
+   "evals": 1183.1300813008131
+  },
+  "tooling change": {
+   "success": 0.8181818181818182,
+   "cost_ratio": 1.8462216836385545,
+   "evals": 1591.435064935065
+  }
+ },
+ "RL without knowledge state s0": {
+  "success": 0.9022988505747126,
+  "cost_ratio": 1.7530293379654438,
+  "evals": 1142.5057471264367,
+  "steps": 1.6369426751592357,
+  "sudden drift": {
+   "success": 0.9705882352941176,
+   "cost_ratio": 1.7233196847489878,
+   "evals": 914.6397058823529
+  },
+  "sudden drift, stale good parts": {
+   "success": 0.9357798165137615,
+   "cost_ratio": 1.66720132658301,
+   "evals": 1024.8899082568807
+  },
+  "slow drift": {
+   "success": 0.8780487804878049,
+   "cost_ratio": 1.6050842714248201,
+   "evals": 1378.1869918699188
+  },
+  "tooling change": {
+   "success": 0.8376623376623377,
+   "cost_ratio": 1.8950393896179873,
+   "evals": 1238.7467532467533
+  }
+ },
+ "RL without knowledge state s1": {
+  "success": 0.9061302681992337,
+  "cost_ratio": 1.7159638202834562,
+  "evals": 1257.551724137931,
+  "steps": 1.653276955602537,
+  "sudden drift": {
+   "success": 0.9779411764705882,
+   "cost_ratio": 1.5286737576000562,
+   "evals": 828.9485294117648
+  },
+  "sudden drift, stale good parts": {
+   "success": 0.9541284403669725,
+   "cost_ratio": 1.5282838163614099,
+   "evals": 967.9724770642201
+  },
+  "slow drift": {
+   "success": 0.8861788617886179,
+   "cost_ratio": 1.838682511038588,
+   "evals": 1604.5691056910568
+  },
+  "tooling change": {
+   "success": 0.8246753246753247,
+   "cost_ratio": 1.9604445683940426,
+   "evals": 1563.857142857143
+  }
+ },
+ "RL without knowledge state s2": {
+  "success": 0.8984674329501916,
+  "cost_ratio": 1.7920325589897907,
+  "evals": 1498.4463601532566,
+  "steps": 1.6460554371002132,
+  "sudden drift": {
+   "success": 0.9705882352941176,
+   "cost_ratio": 1.7819637945165212,
+   "evals": 947.8455882352941
+  },
+  "sudden drift, stale good parts": {
+   "success": 0.944954128440367,
+   "cost_ratio": 1.5945370481903678,
+   "evals": 1082.366972477064
+  },
+  "slow drift": {
+   "success": 0.8617886178861789,
+   "cost_ratio": 1.917211090875476,
+   "evals": 1932.3658536585365
+  },
+  "tooling change": {
+   "success": 0.8311688311688312,
+   "cost_ratio": 1.8639400980184537,
+   "evals": 1932.6168831168832
+  }
+ },
+ "stage1 GD": {
+  "success": 0.6091954022988506,
+  "cost_ratio": 1.9144862647501695,
+  "evals": 109.50383141762453,
+  "steps": 3.361635220125786,
+  "sudden drift": {
+   "success": 0.6544117647058824,
+   "cost_ratio": 1.8843355850539554,
+   "evals": 99.83823529411765
+  },
+  "sudden drift, stale good parts": {
+   "success": 0.7522935779816514,
+   "cost_ratio": 1.8196120163621687,
+   "evals": 75.1743119266055
+  },
+  "slow drift": {
+   "success": 0.5040650406504065,
+   "cost_ratio": 2.1087441300829175,
+   "evals": 132.8211382113821
+  },
+  "tooling change": {
+   "success": 0.551948051948052,
+   "cost_ratio": 2.2998227724827256,
+   "evals": 123.71428571428571
+  }
+ },
+ "stage1 Adam": {
+  "success": 0.7049808429118773,
+  "cost_ratio": 2.186185907317567,
+  "evals": 24.8544061302682,
+  "steps": 8.548913043478262,
+  "sudden drift": {
+   "success": 0.7867647058823529,
+   "cost_ratio": 2.3358982932319026,
+   "evals": 22.044117647058822
+  },
+  "sudden drift, stale good parts": {
+   "success": 0.7431192660550459,
+   "cost_ratio": 2.1020696390465905,
+   "evals": 20.63302752293578
+  },
+  "slow drift": {
+   "success": 0.6097560975609756,
+   "cost_ratio": 2.15342822242127,
+   "evals": 29.016260162601625
+  },
+  "tooling change": {
+   "success": 0.6818181818181818,
+   "cost_ratio": 2.074092880455401,
+   "evals": 27.0
+  }
+ },
+ "stage1 copy good": {
+  "success": 0.7681992337164751,
+  "cost_ratio": 1.7879401405002944,
+  "evals": 75.85057471264368,
+  "steps": 2.8229426433915212,
+  "sudden drift": {
+   "success": 0.9632352941176471,
+   "cost_ratio": 1.5639962876414575,
+   "evals": 19.764705882352942
+  },
+  "sudden drift, stale good parts": {
+   "success": 0.7431192660550459,
+   "cost_ratio": 3.6374283301046177,
+   "evals": 95.55963302752293
+  },
+  "slow drift": {
+   "success": 0.8780487804878049,
+   "cost_ratio": 1.3657976610507658,
+   "evals": 37.577235772357724
+  },
+  "tooling change": {
+   "success": 0.525974025974026,
+   "cost_ratio": 2.3710995604542453,
+   "evals": 142.0
+  }
+ },
+ "stage1 copy routine": {
+  "success": 0.7432950191570882,
+  "cost_ratio": 1.79082023836598,
+  "evals": 93.15134099616859,
+  "steps": 4.36340206185567,
+  "sudden drift": {
+   "success": 0.9632352941176471,
+   "cost_ratio": 1.585290223948875,
+   "evals": 19.845588235294116
+  },
+  "sudden drift, stale good parts": {
+   "success": 0.926605504587156,
+   "cost_ratio": 1.7502555168284608,
+   "evals": 27.339449541284402
+  },
+  "slow drift": {
+   "success": 0.5609756097560976,
+   "cost_ratio": 2.011239799335904,
+   "evals": 124.32520325203252
+  },
+  "tooling change": {
+   "success": 0.564935064935065,
+   "cost_ratio": 2.4634985345434277,
+   "evals": 179.57142857142858
+  }
+ },
+ "RL + knowledge state (mean of 3 seeds)": {
+  "success": 0.9291187739463602,
+  "success_range": [
+   0.921455938697318,
+   0.9406130268199234
+  ],
+  "cost_ratio": 1.4342482014580795,
+  "evals": 1155.4482758620688,
+  "sudden drift": {
+   "success": 0.9852941176470589,
+   "cost_ratio": 1.3648910323704018,
+   "evals": 802.9044117647059
+  },
+  "sudden drift, stale good parts": {
+   "success": 0.9969418960244649,
+   "cost_ratio": 1.2981191127740594,
+   "evals": 750.3088685015291
+  },
+  "slow drift": {
+   "success": 0.932249322493225,
+   "cost_ratio": 1.3296026108348837,
+   "evals": 1357.4688346883468
+  },
+  "tooling change": {
+   "success": 0.8290043290043291,
+   "cost_ratio": 1.8492860024248108,
+   "evals": 1592.1861471861473
+  }
+ },
+ "RL without knowledge state (mean of 3 seeds)": {
+  "success": 0.9022988505747126,
+  "success_range": [
+   0.8984674329501916,
+   0.9061302681992337
+  ],
+  "cost_ratio": 1.7536752390795636,
+  "evals": 1299.501277139208,
+  "sudden drift": {
+   "success": 0.9730392156862745,
+   "cost_ratio": 1.6779857456218552,
+   "evals": 897.1446078431372
+  },
+  "sudden drift, stale good parts": {
+   "success": 0.944954128440367,
+   "cost_ratio": 1.596674063711596,
+   "evals": 1025.0764525993884
+  },
+  "slow drift": {
+   "success": 0.8753387533875339,
+   "cost_ratio": 1.7869926244462946,
+   "evals": 1638.3739837398373
+  },
+  "tooling change": {
+   "success": 0.8311688311688311,
+   "cost_ratio": 1.9064746853434944,
+   "evals": 1578.4069264069265
+  }
+ },
+ "_bootstrap_success_RL_minus": {
+  "fixed N": [
+   0.0842911877394636,
+   0.06066411238825031,
+   0.10855683269476372
+  ],
+  "fixed O": [
+   0.10919540229885057,
+   0.08365261813537676,
+   0.1360153256704981
+  ],
+  "fixed C 0.5": [
+   0.08620689655172413,
+   0.06130268199233716,
+   0.1123882503192848
+  ],
+  "random selection": [
+   0.06704980842911877,
+   0.04597701149425287,
+   0.08941570881226059
+  ],
+  "greedy over all knowledge": [
+   -0.009578544061302681,
+   -0.020434227330779056,
+   -8.454284526599418e-19
+  ],
+  "expert rule": [
+   0.08045977011494251,
+   0.05874840357598978,
+   0.10410280970625803
+  ],
+  "data-first rule": [
+   0.04980842911877394,
+   0.03128991060025542,
+   0.07024265644955299
+  ],
+  "stage1 copy good": [
+   0.16091954022988506,
+   0.13026819923371646,
+   0.1922094508301405
+  ],
+  "stage1 GD": [
+   0.31992337164750956,
+   0.28097062579821197,
+   0.35951468710089396
+  ],
+  "stage1 Adam": [
+   0.22413793103448276,
+   0.19029374201787994,
+   0.2605523627075352
+  ],
+  "RL without knowledge state": [
+   0.026819923371647507,
+   0.014048531289910602,
+   0.04086845466155811
+  ]
+ },
+ "_rl_action_share": {
+  "sudden drift": {
+   "GD": 0.453,
+   "N": 0.249,
+   "O": 0.095,
+   "C 0.05": 0.0,
+   "C 0.2": 0.203,
+   "C 0.5": 0.0
+  },
+  "sudden drift, stale good parts": {
+   "GD": 0.501,
+   "N": 0.405,
+   "O": 0.0,
+   "C 0.05": 0.0,
+   "C 0.2": 0.076,
+   "C 0.5": 0.017
+  },
+  "slow drift": {
+   "GD": 0.501,
+   "N": 0.024,
+   "O": 0.215,
+   "C 0.05": 0.0,
+   "C 0.2": 0.261,
+   "C 0.5": 0.0
+  },
+  "tooling change": {
+   "GD": 0.701,
+   "N": 0.072,
+   "O": 0.0,
+   "C 0.05": 0.0,
+   "C 0.2": 0.059,
+   "C 0.5": 0.168
+  }
+ },
+ "_rl_first_action_share": {
+  "sudden drift": {
+   "GD": 0.0,
+   "N": 0.651,
+   "O": 0.303,
+   "C 0.05": 0.0,
+   "C 0.2": 0.046,
+   "C 0.5": 0.0
+  },
+  "sudden drift, stale good parts": {
+   "GD": 0.0,
+   "N": 0.837,
+   "O": 0.0,
+   "C 0.05": 0.0,
+   "C 0.2": 0.113,
+   "C 0.5": 0.05
+  },
+  "slow drift": {
+   "GD": 0.0,
+   "N": 0.0,
+   "O": 1.0,
+   "C 0.05": 0.0,
+   "C 0.2": 0.0,
+   "C 0.5": 0.0
+  },
+  "tooling change": {
+   "GD": 0.0,
+   "N": 0.033,
+   "O": 0.0,
+   "C 0.05": 0.0,
+   "C 0.2": 0.0,
+   "C 0.5": 0.967
+  }
+ },
+ "_tree": {
+  "fidelity": 0.7646065518405943,
+  "text": "|--- stall <= 0.50\n|   |--- O gap share <= 0.97\n|   |   |--- O afford (cost/B) <= 1.00\n|   |   |   |--- class: N\n|   |   |--- O afford (cost/B) >  1.00\n|   |   |   |--- class: C 0.2\n|   |--- O gap share >  0.97\n|   |   |--- grad leverage <= 1.84\n|   |   |   |--- class: O\n|   |   |--- grad leverage >  1.84\n|   |   |   |--- class: N\n|--- stall >  0.50\n|   |--- O gap share <= 0.62\n|   |   |--- O afford (cost/B) <= 1.12\n|   |   |   |--- class: GD\n|   |   |--- O afford (cost/B) >  1.12\n|   |   |   |--- class: GD\n|   |--- O gap share >  0.62\n|   |   |--- t/T <= 0.67\n|   |   |   |--- class: C 0.2\n|   |   |--- t/T >  0.67\n|   |   |   |--- class: GD\n"
+ },
+ "distilled tree (depth 3)": {
+  "success": 0.8773946360153256,
+  "cost_ratio": 1.4499065825749646,
+  "evals": 1499.0823754789271
+ }
+}

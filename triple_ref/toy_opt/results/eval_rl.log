@@ -1,0 +1,174 @@
+/nfs/turbo/coe-sunwbgt/xysong/Triple-Baseline-IG/triple_ref/toy_opt/eval_rl.py:33: FutureWarning: You are using `torch.load` with `weights_only=False` (the current default value), which uses the default pickle module implicitly. It is possible to construct malicious pickle data which will execute arbitrary code during unpickling (See https://github.com/pytorch/pytorch/blob/main/SECURITY.md#untrusted-models for more details). In a future release, the default value for `weights_only` will be flipped to `True`. This limits the functions that could be executed during unpickling. Arbitrary objects will no longer be allowed to be loaded via this mode unless they are explicitly allowlisted by the user via `torch.serialization.add_safe_globals`. We recommend you start setting `weights_only=True` for any use case where you don't have full control of the loaded file. Please open an issue on GitHub for any issues related to this experimental feature.
+  net = AC(); net.load_state_dict(torch.load(path)); net.eval()
+fixed GD                                      succ 0.609  cost/orc 1.91  evals     119
+fixed N                                       succ 0.845  cost/orc 1.45  evals    2759
+fixed O                                       succ 0.820  cost/orc 1.68  evals    3077
+fixed C 0.05                                  succ 0.688  cost/orc 1.86  evals    4243
+fixed C 0.2                                   succ 0.747  cost/orc 1.72  evals    3423
+fixed C 0.5                                   succ 0.843  cost/orc 1.88  evals    2493
+random selection                              succ 0.862  cost/orc 1.83  evals    2320
+greedy over all knowledge                     succ 0.939  cost/orc 1.46  evals    6760
+expert rule                                   succ 0.849  cost/orc 1.47  evals    1170
+data-first rule                               succ 0.879  cost/orc 1.71  evals    1925
+RL + knowledge state s0                       succ 0.921  cost/orc 1.45  evals    1226
+RL + knowledge state s1                       succ 0.941  cost/orc 1.44  evals    1137
+RL + knowledge state s2                       succ 0.925  cost/orc 1.41  evals    1103
+RL without knowledge state s0                 succ 0.902  cost/orc 1.75  evals    1143
+RL without knowledge state s1                 succ 0.906  cost/orc 1.72  evals    1258
+RL without knowledge state s2                 succ 0.898  cost/orc 1.79  evals    1498
+stage1 GD                                     succ 0.609  cost/orc 1.91  evals     110
+stage1 Adam                                   succ 0.705  cost/orc 2.19  evals      25
+stage1 copy good                              succ 0.768  cost/orc 1.79  evals      76
+stage1 copy routine                           succ 0.743  cost/orc 1.79  evals      93
+RL + knowledge state (mean of 3 seeds)        succ 0.929  cost/orc 1.43  evals    1155
+RL without knowledge state (mean of 3 seeds)  succ 0.902  cost/orc 1.75  evals    1300
+distilled tree (depth 3)                      succ 0.877  cost/orc 1.45  evals    1499
+{
+"fixed N": [
+0.0842911877394636,
+0.06066411238825031,
+0.10855683269476372
+],
+"fixed O": [
+0.10919540229885057,
+0.08365261813537676,
+0.1360153256704981
+],
+"fixed C 0.5": [
+0.08620689655172413,
+0.06130268199233716,
+0.1123882503192848
+],
+"random selection": [
+0.06704980842911877,
+0.04597701149425287,
+0.08941570881226059
+],
+"greedy over all knowledge": [
+-0.009578544061302681,
+-0.020434227330779056,
+-8.454284526599418e-19
+],
+"expert rule": [
+0.08045977011494251,
+0.05874840357598978,
+0.10410280970625803
+],
+"data-first rule": [
+0.04980842911877394,
+0.03128991060025542,
+0.07024265644955299
+],
+"stage1 copy good": [
+0.16091954022988506,
+0.13026819923371646,
+0.1922094508301405
+],
+"stage1 GD": [
+0.31992337164750956,
+0.28097062579821197,
+0.35951468710089396
+],
+"stage1 Adam": [
+0.22413793103448276,
+0.19029374201787994,
+0.2605523627075352
+],
+"RL without knowledge state": [
+0.026819923371647507,
+0.014048531289910602,
+0.04086845466155811
+]
+}
+{
+"sudden drift": {
+"GD": 0.0,
+"N": 0.651,
+"O": 0.303,
+"C 0.05": 0.0,
+"C 0.2": 0.046,
+"C 0.5": 0.0
+},
+"sudden drift, stale good parts": {
+"GD": 0.0,
+"N": 0.837,
+"O": 0.0,
+"C 0.05": 0.0,
+"C 0.2": 0.113,
+"C 0.5": 0.05
+},
+"slow drift": {
+"GD": 0.0,
+"N": 0.0,
+"O": 1.0,
+"C 0.05": 0.0,
+"C 0.2": 0.0,
+"C 0.5": 0.0
+},
+"tooling change": {
+"GD": 0.0,
+"N": 0.033,
+"O": 0.0,
+"C 0.05": 0.0,
+"C 0.2": 0.0,
+"C 0.5": 0.967
+}
+}
+{
+"sudden drift": {
+"GD": 0.453,
+"N": 0.249,
+"O": 0.095,
+"C 0.05": 0.0,
+"C 0.2": 0.203,
+"C 0.5": 0.0
+},
+"sudden drift, stale good parts": {
+"GD": 0.501,
+"N": 0.405,
+"O": 0.0,
+"C 0.05": 0.0,
+"C 0.2": 0.076,
+"C 0.5": 0.017
+},
+"slow drift": {
+"GD": 0.501,
+"N": 0.024,
+"O": 0.215,
+"C 0.05": 0.0,
+"C 0.2": 0.261,
+"C 0.5": 0.0
+},
+"tooling change": {
+"GD": 0.701,
+"N": 0.072,
+"O": 0.0,
+"C 0.05": 0.0,
+"C 0.2": 0.059,
+"C 0.5": 0.168
+}
+}
+tree fidelity 0.7646065518405943
+|--- stall <= 0.50
+|   |--- O gap share <= 0.97
+|   |   |--- O afford (cost/B) <= 1.00
+|   |   |   |--- class: N
+|   |   |--- O afford (cost/B) >  1.00
+|   |   |   |--- class: C 0.2
+|   |--- O gap share >  0.97
+|   |   |--- grad leverage <= 1.84
+|   |   |   |--- class: O
+|   |   |--- grad leverage >  1.84
+|   |   |   |--- class: N
+|--- stall >  0.50
+|   |--- O gap share <= 0.62
+|   |   |--- O afford (cost/B) <= 1.12
+|   |   |   |--- class: GD
+|   |   |--- O afford (cost/B) >  1.12
+|   |   |   |--- class: GD
+|   |--- O gap share >  0.62
+|   |   |--- t/T <= 0.67
+|   |   |   |--- class: C 0.2
+|   |   |--- t/T >  0.67
+|   |   |   |--- class: GD
+

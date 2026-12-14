@@ -1,0 +1,620 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{booktabs,graphicx,amsmath,amssymb,amsthm,xcolor,float,caption,enumitem,array}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\usepackage{microtype}
+\usepackage[T1]{fontenc}
+\usepackage{textcomp}
+\usepackage{url}
+\usepackage{framed}
+\definecolor{remarkbg}{RGB}{238,244,252}
+\definecolor{remarkframe}{RGB}{37,125,224}
+\newenvironment{remarkbox}[1]{%
+  \def\FrameCommand{\fboxsep=9pt\fboxrule=0.8pt\fcolorbox{remarkframe}{remarkbg}}%
+  \MakeFramed{\advance\hsize-\width\FrameRestore}\noindent\textbf{#1}\par\smallskip}%
+  {\endMakeFramed}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{../triple_ref/toy_opt/figs/}}
+\setlist{itemsep=2pt,topsep=3pt}
+\newcommand{\N}{\textsf{N}}
+\newcommand{\C}{\textsf{C}}
+\newcommand{\Ofam}{\textsf{O}}
+\newcommand{\GD}{\textsf{GD}}
+\newtheorem{prop}{Proposition}
+\captionsetup{font=small}
+\DeclareMathOperator*{\argmin}{arg\,min}
+\input{toy_opt_numbers.tex}
+
+\title{Triple-Reference IG for Optimization:\\[2pt]\large Knowledge-guided updates and a learned knowledge selector (assembly toy)}
+\author{Optimization extension, toy example}
+\date{14 December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We use the three attribution references to \emph{fix} a faulty part under an adjustment budget, not
+only to explain it. Each update is a gradient step plus an optional knowledge step guided by one
+reference: \N{} (undo the anomaly against routine production), \Ofam{} (move toward good parts) or \C{}
+(follow the slope over a box of radius $r$). An IG mask decides which actuators are worth paying for. A
+small policy, trained with PPO, chooses the knowledge for each step from the optimizer's state and from
+attribution summaries. The process is the attribution toy's, and its attribution conclusions carry over
+unchanged. On 600 held-out faulty parts, plain gradient descent reaches 0.61 of reachable parts and
+Adam 0.71. Each fixed reference wins the situation whose data are valid, but fails elsewhere; the best
+fixed rule reaches 0.85. The learned selector reaches \RLsucc{} (3 seeds), at \RLcost$\times$ the cheapest
+possible adjustment cost and \RLevals{} model evaluations per part. It uses all three references
+(\N{} \RLuseN, \Ofam{} \RLuseO, \C{} \RLuseC{} of knowledge steps), each in its own situation. Two
+cheaper alternatives fall short: trying every reference at every step reaches \GreedySucc{} with
+\GreedyEvals{} evaluations, and the same policy without the attribution features reaches \NoKSsucc. The
+policy distils into a depth-3 rule on two IG completeness gaps and a saturation ratio.
+\end{abstract}
+
+% =====================================================================
+\section{Summary}
+
+\subsection*{The idea}
+Gradient descent asks which actuator reduces the loss fastest per unit of movement \emph{here}. It
+fails in two ways:
+\begin{itemize}[leftmargin=*]
+\item \textbf{Saturation.} With the locator past its hard stop, the local rate is about zero, although a
+finite move would remove most of the error.
+\item \textbf{Budget.} It spends on whatever is steepest now (the joining force). That treats the
+symptom, and can exhaust the budget before the cause is fixed.
+\end{itemize}
+Integrated gradients measure the \emph{realized} loss change of a finite move, split by actuator, so they
+stay informative through saturation. Each reference proposes a different finite move, and asks a
+different question that a selector can use:
+
+\begin{table}[H]\centering\small
+\begin{tabular}{@{}l L{4.0cm} L{4.6cm} L{3.6cm}@{}}
+\toprule
+knowledge & move it proposes & question its attribution answers & right call when \\ \midrule
+\GD{} & small local step & --- & not saturated \\
+\N{} (routine) & undo the anomaly: restore the loss-carrying abnormal actuators & does being abnormal explain the loss? & history valid (sudden drift) \\
+\Ofam{} (good parts) & move toward desired-outcome parts & do good parts score better, and where do we differ? & good parts valid \\
+\C{} (box, radius $r$) & follow the average slope over the box & is the gradient flat while the box is not? & no valid data (tooling change) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{remarkbox}{Main results}
+\begin{itemize}[leftmargin=*]
+\item \textbf{The attribution conclusions of the toy carry over} (Section~\ref{sec:attr}). \N{} blames
+the drifted locator, \Ofam{} separates the two good setups, \C{} reveals the saturation as $r$ grows,
+and the gradient misses the cause. IG from a zero baseline blames the force level itself, and Expected
+Gradients blurs the setups.
+\item \textbf{Each reference wins the situation whose data are valid} (stage 1, fixed rules).
+\begin{itemize}
+\item \N: 1.00 success in sudden drift, also when the good parts are stale.
+\item \Ofam: 0.89 in slow drift.
+\item \C{} ($r=0.5$): 0.82 after a tooling change.
+\end{itemize}
+Gradient descent reaches 0.50--0.75 and Adam 0.61--0.79. Against the best plain baseline the paired
+gains are $+0.02$ to $+0.14$, and they are also the cheapest fixes.
+\item \textbf{No fixed rule wins everywhere.} The best fixed rule reaches 0.85 of reachable parts; the
+right reference in each situation would reach 0.92.
+\item \textbf{The learned selector} reaches \RLsucc{} (seeds \RLrange), at \RLcost$\times$ the cheapest cost
+and \RLevals{} evaluations per part. That is above the 0.92 of an oracle that knows the situation and
+uses its reference, because the selector also switches knowledge within a part.
+\begin{itemize}
+\item Trying everything at every step: \GreedySucc{} at \GreedyEvals{} evaluations.
+\item Random selection: \RandSucc.
+\item A fixed ``good parts first, then routine, then box'' rule: \DataFirstSucc.
+\item A hand-written rule on the same attribution features: \ExpertSucc.
+\end{itemize}
+\item \textbf{The policy is balanced.} Of its knowledge steps, \RLuseN{} use \N, \RLuseO{} use \Ofam{} and
+\RLuseC{} use \C. Its first choice is \N{} in sudden drift, \Ofam{} in slow drift and \C{} after a tooling
+change, read off the two completeness gaps.
+\end{itemize}
+\end{remarkbox}
+
+\begin{remarkbox}{Is this overkill? Four checks}
+\begin{enumerate}[leftmargin=*]
+\item \emph{Would one reference do?} No. Each fixed reference fails where its data are not valid: \N{}
+0.75 in slow drift and 0.69 after a tooling change, \Ofam{} 0.80 with stale good parts, \C{} 0.77 in slow drift.
+\item \emph{Would brute force do?} Trying every reference at every step reaches \GreedySucc, only 0.01
+above the selector, but at \GreedyRatio$\times$ its compute.
+\item \emph{Would the optimizer's state alone do?} No. Without the attribution features the same PPO
+policy reaches \NoKSsucc{} (selector minus it: \NoKSdiff). The data always exist, so only attribution
+tells whether they are still valid.
+\item \emph{Would a hand-written rule do?} Not as well. A rule on the same gap features with round
+thresholds reaches \ExpertSucc, and only 0.62 after a tooling change, because a single saturation
+threshold calls \C{} too rarely. The thresholds and the switching are what the learning adds.
+\end{enumerate}
+The policy is small (two 64-unit layers) and converges in about 250 updates on every seed
+(25\,600 parts in total, about 7 minutes on one CPU core). Its first choices are readable from the
+gaps (Figure~\ref{fig:why}). It is not fully a short rule: a depth-3 tree keeps \TreeFid{} of its choices
+and reaches \TreeSucc{} (Section~\ref{sec:tree}).
+\end{remarkbox}
+
+% =====================================================================
+\section{Problem formulation}
+
+\subsection{Process, target and budget}
+The process is the attribution toy's, plus one actuator that the model does not use:
+\begin{equation}
+f(x)=g(x_1)+(x_2-10)+3x_3\,\sigma(-10x_1),\qquad g(x_1)=3\Big(0.2-\tfrac{1}{30}\log\!\big(1+e^{30(0.2-x_1)}\big)\Big)\approx3\min(x_1,0.2).
+\end{equation}
+\begin{itemize}[leftmargin=*]
+\item $x_1$, locator offset [mm]: hard stop at 0.2; bounds $[-1,1]$.
+\item $x_2$, joining force [kN]: bounded by the joining spec $[9.6,10.6]$; routine runs at 10.5 (a chronic $+0.5$ bias).
+\item $x_3$, compensation: gated, so it acts only for $x_1<0$; bounds $[-1,1]$.
+\item $x_4$, temperature: a sensor; immutable and unused by the model.
+\item $x_5$, clamp pressure [bar]: an actuator the model does not use; bounds $[3,7]$. Recorded parts vary in it, so copying them wastes budget.
+\end{itemize}
+Let $\mathcal A=\{1,2,3,5\}$ be the actuators, $\mathcal X=\{x:\ell_i\le x_i\le u_i\}$ and $x^0$ the faulty part.
+With unit costs $c_i$ and budget $B$,
+\begin{equation}
+C(x)=\sum_{i\in\mathcal A}c_i|x_i-x^0_i|,\qquad \min_{x\in\mathcal X}F(x)=f(x)^2\ \ \text{s.t.}\ \ C(x)\le B,\ x_4=x^0_4,
+\end{equation}
+and success means $|f(x)|\le\tau=0.1$. Only the final displacement is charged, not the search path. The
+feasible set is $\mathcal F=\{x\in\mathcal X:C(x)\le B,\ x_4=x^0_4\}$.
+
+\paragraph{Feasibility map.} Each candidate is made feasible by
+\begin{equation}
+\Pi(z)=x^0+s(\bar z-x^0),\qquad \bar z=\mathrm{clip}_{\mathcal X}(z)\text{ with }\bar z_4=x^0_4,\qquad s=\min\{1,B/C(\bar z)\}.
+\end{equation}
+$\mathcal X$ is a box containing $x^0$ and $C$ is a weighted $\ell_1$ distance from $x^0$, so
+$\Pi(z)\in\mathcal F$. This is a radial retraction, cheaper than the Euclidean projection, and always
+feasible.
+
+\paragraph{Why gradient descent struggles.} At $x^0=(0.35,10.5,0,\cdot,\cdot)$, $f=1.10$ and
+$\nabla f=(0.03,1,0.09,0,0)$. Restoring $x_1$ to 0 would remove 0.6 of the error, but the gradient
+sees almost nothing there. Gradient descent pushes force to its spec limit, which removes at
+most 0.9, and then crawls (Fig.~\ref{fig:problem}).
+
+% =====================================================================
+\section{The attribution conclusions carry over}\label{sec:attr}
+Because $f$ is unchanged, the attribution toy's results hold on this process. Recomputed at the
+canonical part $x=(0.35,10.5,0,26.5,5)$ (\texttt{attribution\_check.py}):
+
+\begin{table}[H]\centering\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+attribution of $f$ & $x_1$ locator & $x_2$ force & $x_3$ comp. & $x_4$ temp & $x_5$ clamp \\ \midrule
+\N{} mean (routine) & \textbf{0.61} & 0.00 & 0.00 & 0 & 0 \\
+\Ofam{} mean, setup A (restore) & 0.60 & 0.50 & 0.00 & 0 & 0 \\
+\Ofam{} mean, setup B (compensate) & 1.49 & 0.49 & $-0.88$ & 0 & 0 \\
+\C{} leverage, $r=0.1$ / $0.3$ & 0.09 / \textbf{0.72} & 1.01 / 1.00 & 0.10 / 0.18 & 0 & 0 \\ \midrule
+gradient & 0.03 & 1.00 & 0.09 & 0 & 0 \\
+SmoothGrad ($\sigma=0.1$) & 0.31 & 1.00 & 0.14 & 0 & 0 \\
+IG, zero baseline & 0.60 & \textbf{10.50} & 0.00 & 0 & 0 \\
+IG, routine-mean baseline & 0.60 & 0.00 & 0.00 & 0 & 0 \\
+Expected Gradients (pooled) & 0.82 & 0.25 & $-0.21$ & 0 & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+\noindent As in the toy:
+\begin{itemize}[leftmargin=*]
+\item \N{} names the cause (the drifted locator) and leaves the routine force bias alone.
+\item \Ofam{} separates two different fixes (restore, or compensate).
+\item \C's leverage on the locator grows with $r$ as the box reaches past the stop.
+\item The gradient misses the cause, IG from zero blames the force level itself, and Expected Gradients
+mixes the setups into one number.
+\end{itemize}
+The unused clamp and temperature get exactly zero from every method.
+
+\paragraph{From attribution to optimizer state.} By completeness, the total of a reference's mean
+attribution is $f(x)-\mathbb E f(b)$: how much better that reference scores than $x$. That says whether
+the reference can help at all. Averaged over 100 parts of each situation (share of $f(x)$):
+\begin{table}[H]\centering\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+situation & \N{} total / $f(x)$ & \Ofam{} total / $f(x)$ \\ \midrule
+sudden drift & 0.44 & 1.00 \\
+sudden drift, stale good parts & 0.44 & $-0.25$ \\
+slow drift & $-0.02$ & 1.00 \\
+tooling change & $-0.03$ & $-0.04$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+\noindent These two numbers, plus \C's saturation ratio, are the knowledge part of the selector's state
+(Section~\ref{sec:mdp}).
+
+% =====================================================================
+\section{The knowledge-guided update}
+
+\subsection{IG of the loss}
+For optimization we attribute the loss, not the prediction. For a reference $b$,
+\begin{equation}
+Z_i(x;b)=(x_i-b_i)\int_0^1\partial_iF\big(b+t(x-b)\big)dt,\qquad\sum_iZ_i(x;b)=F(x)-F(b),
+\end{equation}
+computed with 16 midpoint nodes. $Z_i>0$ means that actuator $i$'s difference from $b$ carries part of
+$x$'s excess loss.
+
+\subsection{Knowledge steps}
+Draw $M=32$ references:
+\begin{itemize}[leftmargin=*]
+\item \N: $b\sim\mathcal N(\mu_\N,\mathrm{diag}\,\sigma^2_\N)$, the routine law;
+\item \Ofam: the 32 good parts nearest to $x$ in adjustment cost $\sum_ic_i|b_i-x_i|$;
+\item \C$(r)$: $b=x+rU$ with $U\sim\mathrm{Unif}[-1,1]$ on the actuators.
+\end{itemize}
+
+\paragraph{\N{} and \Ofam: masked moves.} The IG mask keeps the actuators that carry at least 5\% of the
+positive loss share,
+\begin{gather}
+M_i(b)=\mathbf 1\Big\{i\in\mathcal A,\ Z_i(x;b)\ge0.05\textstyle\sum_j\max(Z_j(x;b),0)\Big\},\\
+z_{b,\alpha}=x+\alpha\,M(b)\odot(b-x),\qquad \alpha\in\{0.25,0.5,1\}.
+\end{gather}
+Actuators that do not matter get $Z_i\approx0$ and stay put, which saves budget. With $M\equiv1$ this
+becomes ``copy the reference''.
+
+\paragraph{\C: the box slope.} The same IG samples give a finite-radius slope by least squares,
+\begin{equation}
+s_i(r)=\frac{\sum_bZ_i(x;b)(x_i-b_i)}{\sum_b(x_i-b_i)^2}\approx\text{average of }\partial_iF\text{ over the box},
+\end{equation}
+which tends to $\partial_iF(x)$ as $r\to0$ but sees past a saturation once $r$ reaches it. The step is
+\begin{equation}
+z_\alpha=x+\alpha r\hat d,\qquad \hat d_i\propto-s_i(r)/c_i\ (i\in\mathcal A),\qquad \|\hat d\|_\infty=1,
+\end{equation}
+with components that push into an active bound set to zero.
+
+\subsection{One update}
+Given $x_t$ and knowledge $k_t\in\{\GD,\N,\Ofam,\C(0.05),\C(0.2),\C(0.5)\}$:
+\begin{align}
+y_t&=\argmin_{z\in\{x_t\}\cup\{\Pi(z_{b,\alpha})\}}F(z)&&\text{knowledge step (}y_t=x_t\text{ for }\GD)\\
+w_t&=\argmin_{\eta\in\{0,2^0,\dots,2^{-8}\}}F\big(\Pi(y_t-\eta\tilde\nabla F(y_t))\big)&&\text{gradient step with line search}\\
+x_{t+1}&=w_t\ \text{if }F(w_t)<F(x_t),\ \text{else }x_t&&\text{acceptance}
+\end{align}
+Here $\tilde\nabla$ drops gradient components that push into an active bound. This is the
+``gradient $+$ IG-based adjustment'' update: the knowledge step moves $x$ to a better starting point,
+and the gradient step refines it.
+
+\begin{prop}
+Every iterate lies in $\mathcal F$, and $F(x_{t+1})\le F(x_t)$ for any sequence of knowledge choices.
+\end{prop}
+\noindent This holds because every candidate passes through $\Pi$ and acceptance requires a decrease.
+A poor choice can waste a step and compute, but it can never break the budget or worsen the part.
+
+% =====================================================================
+\section{Situations and stage 1 (fixed rules)}
+
+\subsection{Four situations: is the data still valid?}
+Every part draws:
+\begin{itemize}[leftmargin=*]
+\item unit costs $c_1,c_2,c_3\sim\log\mathrm U[0.5,4]$, with $c_5=1$;
+\item a budget $B\sim U[0.5,3]$;
+\item force $x^0_2\sim\mathcal N(10.5,0.15^2)$;
+\item a locator drift $x^0_1$.
+\end{itemize}
+Routine data and good parts \emph{always exist}. What differs is whether they still describe the
+current process:
+\begin{table}[H]\centering\small
+\begin{tabular}{@{}L{3.3cm} L{3.4cm} L{2.6cm} L{2.0cm} L{1.6cm}@{}}
+\toprule
+situation (share) & what happened & history & good parts on record & right call \\ \midrule
+sudden drift (25\%) & $x^0_1\sim U[0,0.6]$ & valid & valid & \N{} (or \Ofam) \\
+sudden drift, stale good parts (20\%) & same; tooling changed since the good parts were recorded & valid & stale & \N \\
+slow drift (25\%) & $x^0_1\sim U[0.25,0.6]$; history drifted along & drifted ($\mu_{\N,1}\approx x^0_1$) & valid & \Ofam \\
+tooling change (30\%) & $x^0_1\sim U[0.25,0.6]$; new fixture & old fixture ($\mu_{\N,1}=0.5$) & stale & \C \\
+\bottomrule
+\end{tabular}
+\end{table}
+\noindent Stale good parts were good under the old fixture (nominal locator 0.5, force 10.5) and
+score $f\approx1.1$ under the current one. Of 600 test parts, 522 can reach the target within budget. This
+is checked by a random-search oracle (60\,000 feasible samples, including sparse moves), and all rates
+below are on these reachable parts. ``Cost ratio'' is the cost used divided by the oracle's cheapest
+cost that reaches the target (median over successes).
+
+\subsection{Results}
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{figO1_problem.pdf}
+\caption{\textbf{Left:} past the stop, $f$ is flat and the gradient (grey dashed) is about 0, but the \C{}
+box slope at $r=0.2$ or 0.5 still sees the drop. \textbf{Middle:} one part with unit costs and budget
+1.2. Gradient descent spends the whole budget, mostly on force; Adam creeps; \N{} and \Ofam{} fix it in
+one step at cost 0.77 and 0.70; \C{} escapes in one step. \textbf{Right:} sudden-drift parts: the IG
+mask makes \N{} the cheapest fix.}
+\label{fig:problem}
+\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{figO2_matrix.pdf}
+\caption{Situation $\times$ fixed rule (reachable parts). The outline marks the reference whose data are
+valid. Each situation has a different winner, and the winner is also among the cheapest fixes.}
+\label{fig:matrix}
+\end{figure}
+
+\begin{itemize}[leftmargin=*]
+\item \textbf{Sudden drift: \N.} The locator is the anomaly; \N's IG puts the loss on it and the step
+restores it, crossing the flat region in one move. \N{} reaches 1.00 in both sudden-drift situations,
+with cost 1.22--1.23. When the good parts are stale, \Ofam{} drops to 0.80. Against copying the routine
+or good parts the gains are $+0.04$ [0.01, 0.07] and $+0.07$ [0.03, 0.13].
+\item \textbf{Slow drift: \Ofam.} The history drifted along, so \N{} restores to a drifted routine and
+reaches 0.75. Good parts still sit at a working configuration: \Ofam{} reaches 0.89 at cost 1.34. Copying
+the cheapest good part reaches 0.88 at cost 1.37 ($+0.02$ [0.00, 0.04]); here the data do most of the work.
+\item \textbf{Tooling change: \C.} Neither data source helps (\N{} 0.69, \Ofam{} 0.64). \C{} at $r=0.5$
+reaches 0.82, against 0.68 for Adam and 0.55 for gradient descent ($+0.14$ [0.07, 0.21]). A small box
+($r=0.05$: 0.65) behaves like the gradient: the radius must reach past the saturation.
+\item \textbf{Timing matters.} ``Gradient descent, then \N{} when it stalls'' reaches 0.94--0.95 in
+sudden drift but costs 1.8--1.9$\times$, because gradient descent has already spent the budget on force.
+The choice must be made from the state, before the budget is committed.
+\end{itemize}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{figO3_selection.pdf}
+\caption{\textbf{Left:} where the data are valid, copying them vs moving toward them on all actuators vs
+with the IG mask. The mask gives the cheapest fixes. \textbf{Right:} success over all situations. The
+best fixed rule reaches 0.85; the right reference per situation would reach 0.92.}
+\label{fig:select}
+\end{figure}
+
+% =====================================================================
+\section{The knowledge selector (stage 2)}\label{sec:mdp}
+
+\subsection{Markov decision process}
+An episode is one faulty part, with horizon $T=20$.
+
+\paragraph{Action.} $a_t\in\{\GD,\N,\Ofam,\C(0.05),\C(0.2),\C(0.5)\}$ picks the knowledge for the next update
+(Section~4). A reference without data can be masked out; here all data exist, so nothing is masked.
+
+\paragraph{State.} $s_t\in\mathbb R^{20}$ has two parts.
+
+\emph{Optimizer status:}
+\begin{itemize}[leftmargin=*]
+\item $|f(x_t)|/|f(x^0)|$ and $\log_{10}|f(x_t)|$;
+\item budget used, $C(x_t)/B$, and $t/T$;
+\item the last relative loss drop and the number of recent stalled steps;
+\item the last action (one-hot) and which data exist;
+\item the gradient leverage $\|\nabla f\oslash c\|/|f|$.
+\end{itemize}
+
+\emph{Knowledge summaries} (forward passes only, 32 each, charged to the part):
+\begin{itemize}[leftmargin=*]
+\item \N{} anomaly, $\max_{i\in\mathcal A}|x_{t,i}-\mu_{\N,i}|/\sigma_{\N,i}$;
+\item \textbf{\N{} completeness gap} $\big(F(x_t)-\mathbb E_\N F\big)/F(x_t)$: does being abnormal explain the loss?
+\item \textbf{\Ofam{} completeness gap} $\big(F(x_t)-\mathbb E_\Ofam F\big)/F(x_t)$ over the 32 nearest good parts: do they actually score better?
+\item \Ofam{} affordability, $\min_bC(b)/B$;
+\item \textbf{\C{} saturation} $\log_{10}\big(\|s^{|f|}(0.5)\oslash c\|/\|\nabla|f|\oslash c\|\big)$: the box slope against the point gradient.
+\end{itemize}
+
+\paragraph{Transition.} $x_{t+1}=\mathrm{Update}_{a_t}(x_t)$. The episode ends when $|f|\le\tau$ or $t=T$.
+
+\paragraph{Reward.}
+\begin{equation}
+r_t=\frac{|f(x_t)|-|f(x_{t+1})|}{|f(x^0)|}-\lambda_C\frac{C(x_{t+1})-C(x_t)}{B}-\lambda_E\frac{q_t}{1000}-\kappa+R\,\mathbf 1\{|f(x_{t+1})|\le\tau\},
+\end{equation}
+where $q_t$ is the model evaluations in step $t$, $\lambda_C=1$, $\lambda_E=0.03$, $\kappa=0.02$ and
+$R=1$. Undiscounted, the first two terms telescope:
+\begin{equation}
+\sum_tr_t=\frac{|f(x^0)|-|f(x_T)|}{|f(x^0)|}-\lambda_C\frac{C(x_T)}{B}-\frac{\lambda_E}{1000}\sum_tq_t-\kappa T_{\rm used}+R\,\mathbf 1\{\text{success}\}.
+\end{equation}
+So the policy is paid for the final result, and charged for the final adjustment cost, the compute and
+the time, not for the path.
+
+\subsection{Learning}
+The policy $\pi_\theta(a\mid s)$ and the value $V_\psi(s)$ are separate MLPs (20--64--64, tanh), with
+masked logits. They are trained with PPO:
+\begin{equation}
+\max_\theta\ \mathbb E_t\big[\min(\rho_t\hat A_t,\ \mathrm{clip}(\rho_t,1\pm0.2)\hat A_t)\big]+0.01\,\mathbb E_t\mathcal H(\pi_\theta(\cdot\mid s_t)),\qquad\rho_t=\frac{\pi_\theta(a_t\mid s_t)}{\pi_{\theta_{\rm old}}(a_t\mid s_t)}.
+\end{equation}
+\begin{itemize}[leftmargin=*]
+\item Advantages: GAE with $\gamma=0.99$ and $\lambda=0.95$.
+\item Optimization: value-loss weight 0.5; Adam with learning rate $3\cdot10^{-4}$; 4 epochs of
+minibatches of 256; gradient norm clipped to 0.5.
+\item Data: 64 freshly drawn parts per update for 400 updates (25\,600 training parts).
+\item Splits: training, validation (150 parts, every 20 updates) and test (the 600 stage-1 parts) are
+disjoint draws. The test uses the greedy policy $\arg\max_a\pi_\theta$.
+\item Runs: 3 seeds with the knowledge features and 3 with them set to zero, each about 7 minutes on
+one CPU core.
+\end{itemize}
+
+\paragraph{Comparators.}
+\begin{itemize}[leftmargin=*]
+\item Every fixed knowledge, using the same update.
+\item Random selection.
+\item \emph{Greedy over all knowledge}: every step, run all six updates, keep the best (loss, then
+cost), and pay for all of them.
+\item \emph{Data-first rule} (no attribution): \Ofam{} first, then \N{}, then \C(0.5) each time a step
+stalls, with gradient steps otherwise.
+\item A hand-written rule on the same gap features: \N{} if the \N{} gap exceeds 0.5; else \Ofam{} if the
+\Ofam{} gap exceeds 0.5; else \C(0.5) if saturated, else \GD.
+\item The stage-1 plain optimizers and the copying baselines.
+\end{itemize}
+
+\subsection{Convergence}
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{figO4_training.pdf}
+\caption{Training curves, 3 seeds each (thin) and their mean (thick).}
+\label{fig:train}
+\end{figure}
+Three checks, all from the logs of the six runs:
+\begin{itemize}[leftmargin=*]
+\item \textbf{Success rises, then holds.} Validation success of the greedy policy goes from 0.69--0.79
+at initialization to 0.85--0.87 with the knowledge state, and to 0.81--0.83 without it. After about
+250 updates it stays within a band of about 0.06 on every seed, which is the
+sampling noise of 150 parts (one part is 0.007). (Validation counts all 150 parts, unreachable
+ones included, so it sits below the test rates on reachable parts.)
+\item \textbf{Compute falls in a second phase.} Evaluations per part drop from about 4\,400 to about
+1\,300 between updates 150 and 260. The policy first learns which knowledge to call, then learns to
+stop calling it once the error is small. Late steps become cheap gradient steps.
+\item \textbf{Seeds agree.} Test success is 0.921, 0.941 and 0.925 for the three seeds with the
+knowledge state, and 0.902, 0.906 and 0.898 without it.
+\end{itemize}
+The training return is noisy, because each update sees 64 new parts and the goal bonus is all or
+nothing. Its trend matches the validation curves.
+
+\subsection{Results}
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{figO5_compare.pdf}
+\caption{Test results (522 reachable parts). \textbf{Left:} success against compute. \textbf{Right:}
+adjustment cost relative to the cheapest possible.}
+\label{fig:compare}
+\end{figure}
+\begin{table}[H]\centering\scriptsize
+\resizebox{\linewidth}{!}{\input{toy_opt_table_rl.tex}}
+\caption{Test results on the 522 reachable parts. Bold marks the best in a situation (within 0.005).
+The last column is the paired bootstrap of the selector's success minus the row's. All rules run in
+the same environment, so the fixed-reference rates differ from stage 1 by at most 0.03.}
+\label{tab:rl}
+\end{table}
+\begin{itemize}[leftmargin=*]
+\item \textbf{Against single references.} The selector beats each fixed reference by $+0.08$ to
+$+0.11$. In each situation it matches the best single reference there (0.99 vs 1.00 in sudden drift,
+1.00 vs 1.00 with stale good parts, 0.83 vs 0.82 after a tooling change), and it beats it in slow drift
+(0.93 vs 0.89). There it starts with \Ofam{} and then switches to a small box step.
+\item \textbf{Against plain optimizers.} Gradient descent and Adam reach 0.61 and 0.71 and spend about
+$2\times$ the cheapest cost. The selector is $+0.32$ and $+0.22$ better and adjusts for $1.43\times$.
+\item \textbf{Against rules that switch.} Random switching (0.86) and the data-first rule (0.88) both
+help, so having all three references is itself useful. Neither knows which data are valid: their
+cost is $1.7$--$1.8\times$, and they fail after a tooling change (0.71, 0.75). The hand-written rule on
+the gaps is as cheap as the selector, but it reaches only 0.62 there.
+\item \textbf{Against brute force.} Trying all six updates each step is the upper reference here: 0.94.
+The selector is within 0.01 [0.00, 0.02] of it, at the same cost ratio and $1/6$ of the compute.
+\item \textbf{Attribution features matter.} The same PPO without the knowledge features reaches 0.90
+($-0.03$ [0.01, 0.04]), and it pays $1.75\times$ instead of $1.43\times$. The loss is in the situations
+where data exist but are not valid: 0.94 vs 1.00 with stale good parts, and 0.88 vs 0.93 in slow
+drift. Without the gaps it cannot tell valid data from stale data, so it hedges.
+\end{itemize}
+
+\subsection{What the policy does, and why}
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{figO6_policy.pdf}
+\caption{Action shares of the selector by situation (3 seeds). \textbf{Left:} first action.
+\textbf{Right:} all actions.}
+\label{fig:policy}
+\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{figO7_trajectories.pdf}
+\caption{One test part per situation, run by the selector. \textbf{Top:} the path in the (locator, force)
+plane, with arrows coloured by the knowledge used; the green band is the target. \textbf{Bottom:}
+$|f|$ after each step. Each bar is the drop that step produced, and under it are the state values the
+policy saw when it chose.}
+\label{fig:traj}
+\end{figure}
+\paragraph{Balance (Figure~\ref{fig:policy}).} Every reference is used, each mainly where its data are
+valid:
+\begin{itemize}[leftmargin=*]
+\item \textbf{Sudden drift:} first \N{} 65\%, \Ofam{} 30\%. Both data sources are valid here and both
+fix the part (stage 1: 1.00 and 0.97), so the split is expected. The seeds differ: seed~0 prefers
+\Ofam, the others \N.
+\item \textbf{Stale good parts:} first \N{} 84\%, never \Ofam.
+\item \textbf{Slow drift:} first \Ofam{} 100\%, then small box steps (\C(0.2), 26\% of all steps).
+\item \textbf{Tooling change:} first \C(0.5) 97\%.
+\end{itemize}
+After the first one or two knowledge steps, about half the steps are plain gradient steps. These are
+cheap, and they are what finishes the part once it is out of the flat region.
+
+\paragraph{Trajectories (Figure~\ref{fig:traj}).} Each column shows a typical part:
+\begin{itemize}[leftmargin=*]
+\item \textbf{Sudden drift.} \N{} gap 0.58 and \Ofam{} gap 0.98: both references explain the loss. The
+selector takes \Ofam, which brings the locator past the stop and removes 86\% of $|f|$ in one step.
+Two \N{} steps finish the part.
+\item \textbf{Stale good parts.} \N{} gap 0.78 but \Ofam{} gap 0.01: the recorded good parts score no
+better than the current part. The selector takes \N, which restores the locator in one step (83\%
+of $|f|$), and finishes with \N{} after a stalled gradient step.
+\item \textbf{Slow drift.} \N{} gap 0.00: the routine has drifted with the part, so being abnormal
+explains nothing. \Ofam{} gap 0.99. The selector takes \Ofam{} (68\%), then small boxes to set the
+compensation.
+\item \textbf{Tooling change.} Both gaps are about 0, and the saturation index is 0.0: neither
+reference explains the loss. The selector takes \C(0.5), which crosses the flat region by lowering the
+force to its bound (81\% of $|f|$). After a gradient step that stalls, an \N{} step moves the locator
+onto the target.
+\end{itemize}
+
+\paragraph{Why each choice, and how much it helps (Figure~\ref{fig:why}).}
+\begin{itemize}[leftmargin=*]
+\item \textbf{Left: the state.} The first choice separates cleanly on the two completeness gaps.
+\begin{itemize}
+\item \Ofam{} gap near 1: \Ofam{} (slow drift), or \N{} or \Ofam{} when the \N{} gap is also high
+(sudden drift).
+\item \Ofam{} gap at or below 0 and \N{} gap above 0.5: \N{} (stale good parts).
+\item Both gaps near 0: \C{} (tooling change).
+\end{itemize}
+These are exactly the attribution questions of Section~\ref{sec:attr}: does abnormality explain the
+loss, do the good parts explain it, and does neither?
+\item \textbf{Middle: the counterfactual.} From each test part's starting point we ran one step of every
+knowledge. The reference whose data are valid gives the largest drop:
+\begin{itemize}
+\item \N{} with stale good parts (0.94 against 0.75 for \Ofam);
+\item \Ofam{} in slow drift (0.87 against 0.74 for \N);
+\item \C(0.5) after a tooling change (0.79 against 0.70--0.72 for the rest).
+\end{itemize}
+The selector's first pick is within 0.02 of the best one-step drop on 83\% of parts. That is 73\% after a
+tooling change, where the gaps between options are smallest.
+\item \textbf{Right: where the reduction came from.} In the selector's own runs, \N{} removes 93\% of
+the initial $|f|$ with stale good parts, \Ofam{} 87\% in slow drift, and \C(0.5) 74\% after a tooling
+change. In sudden drift \Ofam{} and \N{} share the work (64\% and 30\%). Gradient steps remove less than
+2\% anywhere: they only polish.
+\end{itemize}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{figO8_why.pdf}
+\caption{\textbf{Left:} the first decision on every test part, placed by the two completeness gaps
+(marker: situation; colour: the selector's choice). \textbf{Middle:} counterfactual. The share of $|f^0|$
+that one step of each knowledge would remove from the starting point, averaged per situation; the
+percentages are how often the selector's first pick is within 0.02 of the best. \textbf{Right:} the share
+of the initial $|f|$ removed by each kind of step in the selector's own runs, per part.}
+\label{fig:why}
+\end{figure}
+
+\subsection{The distilled rule}\label{sec:tree}
+A depth-3 decision tree was fitted to the actions of seed~0 on the test states. It agrees with the
+network on \TreeFid{} of the states, and run as a policy it reaches \TreeSucc{} at cost ratio 1.45
+(Table~\ref{tab:rl}). Its top splits:
+\begin{itemize}[leftmargin=*]
+\item \emph{Did the last step stall?} If so, take a gradient step, or a small box when the good parts
+still explain the loss.
+\item If not, \emph{do the good parts explain the loss} (\Ofam{} gap $>0.97$)? Then take \Ofam.
+\item Otherwise, \emph{are the good parts within budget?} Then \N; if not, \C.
+\end{itemize}
+In this tree the third split uses the good parts' affordability as a stand-in for ``is the history
+still valid''. Stale good parts and tooling-change parts differ there, but the stand-in is cruder
+than the \N{} gap that the network uses (Figure~\ref{fig:why}, left). So the tree is a faithful outline
+but not a replacement. It already beats every fixed reference, random switching and the hand-written
+rule, and it ties the data-first rule at lower cost. The network adds 0.05, mostly from the later
+steps: when to stop calling knowledge.
+
+% =====================================================================
+\section{Is the design justified?}
+The question is whether an RL selector over \N, \Ofam{} and \C{} is needed, or whether something
+simpler does the same. Each simpler alternative was tested against it on the same parts:
+\begin{enumerate}[leftmargin=*]
+\item \textbf{One reference (no selection):} 0.82--0.85. Each fails where its data are not valid. The
+three references are complementary: their failures fall in different situations.
+\item \textbf{Plain optimizers (no attribution):} 0.61--0.71, at about $2\times$ the cheapest cost.
+Saturation and the budget are exactly what they miss.
+\item \textbf{Switching without reading attribution} (random, or data-first): 0.86--0.88 at
+1.7--1.8$\times$ cost. Switching helps, but without the gaps it cannot tell valid data from stale data.
+\item \textbf{The same RL without the attribution features:} 0.90 at 1.75$\times$. RL alone is not the
+gain; the gaps are what tell it which reference applies.
+\item \textbf{A hand-written rule on the gaps:} 0.85. The features are right but the thresholds are not
+obvious, especially for when to call \C.
+\item \textbf{Brute force over all knowledge:} 0.94, but at $6\times$ the compute. The selector gets
+within 0.01 of it.
+\end{enumerate}
+So the useful parts are the attribution-based state (the completeness gaps) and a learned mapping
+from it to the reference. The mapping is small: two layers, 6 actions, and convergence in 250 updates.
+For this toy the RL could be replaced by a tuned tree at a cost of 0.05 in success. It earns its place
+by learning the thresholds and when to stop, not by hiding the logic.
+
+\paragraph{The idea in one line.} The update stays ``gradient + IG-based adjustment''. Attribution
+supplies both the adjustment (the IG-masked step toward a reference, or the box slope) and the
+evidence for which adjustment to trust (the completeness gaps). The selector only has to connect the
+two.
+
+\section{Limitations}
+\begin{itemize}[leftmargin=*]
+\item This is one toy model with three actuators that matter. The four situations are plausible for an
+assembly line, but they were designed around the three questions, and their mix sets the overall
+numbers.
+\item The good-part and history pools are given. With estimated pools the gap features would be noisier.
+\item The oracle is a dense random search, so ``cheapest possible cost'' is approximate (slightly high).
+\item Compute is counted in model evaluations. The knowledge steps use 32 references and 16 IG nodes.
+\item The selector chooses among six discrete actions; step sizes and radii are fixed grids.
+\end{itemize}
+
+\section*{Reproduction}
+Code is in \path{triple_ref/toy_opt/}:
+\begin{itemize}[leftmargin=*]
+\item \texttt{common.py}: the process, references, situations and oracle.
+\item \texttt{strategies.py}: the update.
+\item \texttt{attribution\_check.py}: Section~\ref{sec:attr}.
+\item \texttt{run\_stage1.py} and \texttt{make\_figures.py}: stage 1.
+\item \texttt{env.py}: the MDP.
+\item \texttt{train\_rl.py SEED USE\_FEATURES UPDATES}: PPO.
+\item \texttt{eval\_rl.py}, \texttt{make\_figures\_rl.py} and \texttt{make\_figures\_traj.py}: stage-2 evaluation and figures.
+\end{itemize}
+Results and logs are in \path{triple_ref/toy_opt/results/}. RL ran on one CPU core of a Great Lakes node.
+
+\end{document}

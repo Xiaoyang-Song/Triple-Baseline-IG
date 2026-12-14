@@ -1,0 +1,23 @@
+\begin{tabular}{@{}l cccc ccc c@{}}
+\toprule
+ & \multicolumn{4}{c}{success by situation} & \multicolumn{3}{c}{all 522 reachable parts} & ours minus row \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-8}
+method & sudden & stale good & slow & tooling & success & cost ratio & evaluations & [95\% CI] \\ \midrule
+gradient descent & 0.65 & 0.75 & 0.50 & 0.55 & 0.609 & 1.91 & 110 & $+0.320$ [0.281, 0.360] \\
+Adam & 0.79 & 0.74 & 0.61 & 0.68 & 0.705 & 2.19 & 25 & $+0.224$ [0.190, 0.261] \\
+copy cheapest good part & 0.96 & 0.74 & 0.88 & 0.53 & 0.768 & 1.79 & 76 & $+0.161$ [0.130, 0.192] \\
+\midrule
+always \N & \textbf{1.00} & \textbf{1.00} & 0.76 & 0.66 & 0.845 & 1.45 & 2759 & $+0.084$ [0.061, 0.109] \\
+always \Ofam & 0.97 & 0.80 & 0.89 & 0.64 & 0.820 & 1.68 & 3077 & $+0.109$ [0.084, 0.136] \\
+always \C(0.5) & 0.87 & 0.88 & 0.80 & 0.82 & 0.843 & 1.88 & 2493 & $+0.086$ [0.061, 0.112] \\
+\midrule
+random selection & 0.96 & 0.95 & 0.86 & 0.71 & 0.862 & 1.83 & 2320 & $+0.067$ [0.046, 0.089] \\
+data-first rule (\Ofam, \N, \C{} on stall) & 0.98 & 0.92 & 0.90 & 0.75 & 0.879 & 1.71 & 1925 & $+0.050$ [0.031, 0.070] \\
+hand-written rule on the gaps & 0.99 & 0.94 & 0.89 & 0.62 & 0.849 & 1.47 & 1170 & $+0.080$ [0.059, 0.104] \\
+greedy over all knowledge & \textbf{1.00} & \textbf{1.00} & \textbf{0.95} & \textbf{0.83} & 0.939 & 1.46 & 6760 & $-0.010$ [-0.020, -0.000] \\
+\midrule
+selector distilled to depth-3 tree & -- & -- & -- & -- & 0.877 & 1.45 & 1499 &  \\
+PPO selector, no knowledge state & 0.97 & 0.94 & 0.88 & \textbf{0.83} & 0.902 & 1.75 & 1300 & $+0.027$ [0.014, 0.041] \\
+\textbf{PPO selector (ours)} & 0.99 & \textbf{1.00} & 0.93 & \textbf{0.83} & 0.929 & 1.43 & 1155 &  \\
+\bottomrule
+\end{tabular}
