@@ -36,7 +36,7 @@ reference families answer three different questions about the same out-of-spec p
 locator overtakes the force once the box reaches back past the hard stop ($r\approx0.40$\,mm).
 \Ofam{} (good parts) answers ``what separates this part from good ones?''. It names the locator, a
 chronic force bias that \N{} cannot see, and a compensation term whose sign depends on which of two
-good setups is used. Every single-answer comparator matches at most one of these answers. This
+good setups is used. Every baseline method matches at most one of these answers. This
 includes IG$^2$~\cite{zhuo2024ig2}, whose gradient-following path recovers only half of the
 locator and still ranks force first.
 
@@ -547,7 +547,7 @@ short of the stop and the locator is nearly silent (mean 0.04, std 0.09). At $r=
 the stop and both jump (mean 0.18, std 0.37), and at $r=0.3$ they double again (0.37, 0.71). Force
 stays at 1.0 throughout. The full 15-radius sweep is in Section~\ref{sec:C} and
 Figure~\ref{fig:CO}(a).
-\emph{Bottom}: each single-answer method (grey); a matched reference answer is drawn dashed, except for the gradient and SmoothGrad, where the correspondence is stated in text only.
+\emph{Bottom}: each baseline method (grey); a matched reference answer is drawn dashed, except for the gradient and SmoothGrad, where the correspondence is stated in text only.
 The gradient and SmoothGrad are matched by an exact correspondence, not a search: the gradient is
 \C{} in the limit $r\to0$ (evaluated at $r=0.01$), and SmoothGrad with noise $\sigma$ is \C{} at
 $r=\sigma\sqrt3\approx0.17$, the uniform box with the same std, computed at exactly that radius.
