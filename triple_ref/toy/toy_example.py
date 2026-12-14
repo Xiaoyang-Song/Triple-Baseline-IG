@@ -122,18 +122,28 @@ Z_N = ig(x, B_N)
 show("N  historical  (what changed vs routine?)", Z_N, B_N)
 
 # ---------------------------------------------------------------- C: local
-print("\n--- C  local  B_C = x + r U, U ~ Unif[-1,1]^4 ; scale-adjusted sensitivity S_C(r) ---")
+print("\n--- C  local  B_C = x + r U, U ~ Unif[-1,1]^4 ---")
+print("reported per feature, both divided by the perturbation size r/sqrt(3):")
+print("  mean_C = mean Z_C / (r/sqrt3)   (direction: one-sided response)")
+print("  std_C  = std  Z_C / (r/sqrt3)   (leverage per unit move; -> |grad f| as r -> 0)")
+print("  S_C    = RMS  Z_C / (r/sqrt3) = sqrt(mean_C^2 + std_C^2)   (paper's combined summary)")
 print("grad f(x) =", np.round(grad(x)[0], 4))
-print(f"{'r':>5s} " + " ".join(f"{n:>11s}" for n in NAMES) + "   mean Z_C (x1, x2)")
-Z_C_store = {}
-for r in [0.01, 0.05, 0.1, 0.2, 0.3, 0.5, 1.0]:
-    U = rng.uniform(-1, 1, (M, D))
+print("landmarks: r = x1 - 0.2 = 0.15 box reaches the stop; r = x1 = 0.35 box reaches x1 < 0 (gate opens)")
+print(f"{'r':>6s}  {'mean_C (x1, x2, x3)':>24s}  {'std_C (x1, x2, x3)':>24s}  {'P(Z1>0)':>7s}  {'S_C (x1, x2, x3)':>24s}")
+R_C = [0.01, 0.05, 0.1, 0.125, 0.15, 0.175, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.75, 1.0]
+rng_C = np.random.default_rng(1)          # C has its own stream ...
+rng.uniform(-1, 1, (7 * M, D))            # ... and the main stream is advanced exactly as in the 7-radius
+                                          # version, so the N / O / comparator draws are unchanged
+Z_C_store, B_C_store = {}, {}
+v3 = lambda v: " ".join(f"{a:7.3f}" for a in v[:3])
+for r in R_C:
+    U = rng_C.uniform(-1, 1, (M, D))
     B_C = x + r * U
     Z_C = ig(x, B_C)
-    Z_C_store[r] = Z_C
-    S = np.sqrt((Z_C ** 2).mean(0)) / (r * np.sqrt((U ** 2).mean(0)))
-    print(f"{r:5.2f} " + " ".join(f"{s:11.3f}" for s in S) +
-          f"   ({Z_C.mean(0)[0]:+.3f}, {Z_C.mean(0)[1]:+.3f})")
+    Z_C_store[r], B_C_store[r] = Z_C, B_C
+    sc = r / np.sqrt(3)
+    print(f"{r:6.3f}  {v3(Z_C.mean(0) / sc):>24s}  {v3(Z_C.std(0, ddof=1) / sc):>24s}"
+          f"  {(Z_C[:, 0] > 1e-6).mean():7.2f}  {v3(np.sqrt((Z_C ** 2).mean(0)) / sc):>24s}")
 
 # ---------------------------------------------------------------- O: opposing (good outcome)
 nA = nB = 6000

@@ -1,10 +1,18 @@
 \documentclass[11pt]{article}
 \usepackage[margin=1in]{geometry}
-\usepackage{booktabs,graphicx,amsmath,amssymb,xcolor,float,caption,enumitem}
+\usepackage{booktabs,graphicx,amsmath,amssymb,xcolor,float,caption,enumitem,array}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
 \usepackage{microtype}
 \usepackage[T1]{fontenc}
 \usepackage{textcomp}
 \usepackage{url}
+\usepackage{framed}
+\definecolor{remarkbg}{RGB}{238,244,252}
+\definecolor{remarkframe}{RGB}{37,125,224}
+\newenvironment{remarkbox}[1]{%
+  \def\FrameCommand{\fboxsep=9pt\fboxrule=0.8pt\fcolorbox{remarkframe}{remarkbg}}%
+  \MakeFramed{\advance\hsize-\width\FrameRestore}\noindent\textbf{#1}\par\smallskip}%
+  {\endMakeFramed}
 \usepackage[hidelinks]{hyperref}
 \graphicspath{{../triple_ref/toy/}}
 \setlist{itemsep=2pt,topsep=3pt}
@@ -25,7 +33,7 @@ A four-feature assembly toy model, with an analytic score and gradient, shows th
 reference families answer three different questions about the same out-of-spec part.
 \N{} (historical routine) answers ``what changed versus routine?'' and names only the locator.
 \C{} (local box) answers ``what responds here?''. At small radius it names only the force, and the
-locator overtakes the force once the box reaches back past the hard stop ($r\approx0.37$\,mm).
+locator overtakes the force once the box reaches back past the hard stop ($r\approx0.40$\,mm).
 \Ofam{} (good parts) answers ``what separates this part from good ones?''. It names the locator, a
 chronic force bias that \N{} cannot see, and a compensation term whose sign depends on which of two
 good setups is used. Every single-answer comparator matches at most one of these answers. This
@@ -39,6 +47,95 @@ conclusions of v1 still hold. Numbers come from \texttt{triple\_ref/toy/toy\_exa
 v1 is archived in \texttt{triple\_ref/toy/archive\_v1\_tanh\_20sigma/} and
 \texttt{report/toy\_report\_v1\_tanh\_20sigma.pdf}.
 \end{abstract}
+
+%======================================================================
+\section{Summary}
+%======================================================================
+\paragraph{The case.} Today's part is $x=$ (locator 0.35\,mm, force 10.5\,kN, compensation 0,
+temperature 26.5\,\textdegree C), with $f(x)=1.10$, out of spec ($|f|\le0.2$). By construction the
+excess is the locator drift onto a hard stop ($\approx0.6$) plus a long-standing $+0.5$\,kN force
+bias that routine production shares ($\approx0.5$).
+
+\subsection*{Three references, three questions}
+\begin{table}[H]\centering\small
+\begin{tabular}{L{2.3cm}L{3.6cm}L{8.6cm}}
+\toprule
+Reference & Question & Answer for today's part \\
+\midrule
+\N{} historical routine & What changed compared with how we normally run? &
+\textbf{The locator, and only the locator}: mean 0.60, std 0.29, blamed in every comparison
+($P(Z>0)=1$). This is today's fault. Force is \emph{not} flagged because routine runs with the same
+bias, which is correct: the bias is not new. \\[3pt]
+\C{} local box of radius $r$ & What responds if I adjust it, by how much, and which way? &
+\textbf{Small adjustments ($r<0.15$\,mm): only force} (std 1.0 per kN); the locator is silent because
+the part is on the stop. \textbf{Larger adjustments: the locator returns} and overtakes force at
+$r\approx0.40$\,mm. Its positive mean (0.70 at $r=0.5$) says only lowering it helps. \\[3pt]
+\Ofam{} good parts & What separates this part from parts that came out good? &
+\textbf{The locator--compensation system} ($\approx0.6$ against either good setup) \textbf{plus the
+force bias} (0.50, against every good part). Two ways to fix the first: restore the locator (setup
+A) or use the compensated tooling (setup B); the two features substitute for each other
+(correlation $-0.95$). \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{remarkbox}{Remark (diagnosis for today's part).}
+\noindent The locator drift is \textbf{today's fault} (\N). To get a good part, pull the locator back by
+\textbf{more than 0.15\,mm, downward}, or switch to the compensated setup, \textbf{and} lower the
+force by about 0.5\,kN, which is a \textbf{long-standing bias}, not a new fault (\Ofam). Force can be
+corrected with a small adjustment; the locator needs a large move (\C). The 3$\sigma$ temperature
+reading is not a cause in this model.
+
+\smallskip\noindent
+No single reference gives this diagnosis. \N{} alone fixes the locator and leaves the part bad
+($f\approx0.5$); \C{} at small $r$ (the gradient) points only to force; \Ofam{} alone mixes the new
+fault with the old bias.
+\end{remarkbox}
+
+\subsection*{Advantages over existing attribution methods}
+\begin{table}[H]\centering\small
+\begin{tabular}{L{3.0cm}L{5.6cm}L{6.0cm}}
+\toprule
+Existing method & What goes wrong here & Triple-reference IG instead \\ \addlinespace[3pt]
+\midrule
+Gradient, Gradient$\times$input & Flat region: locator gets 0.03; Gradient$\times$input gives force
+10.5 (unit artefact) & \C{} at $r\to0$ reproduces the gradient; sweeping $r$ shows where the flat
+region ends \\ \addlinespace[3pt]
+SmoothGrad & Answer depends on an unreported $\sigma$: locator 0.04--0.94 & \C{} with $r$ stated in
+physical units, reporting the whole curve: leverage (std) and direction (mean) \\ \addlinespace[3pt]
+IG, zero baseline & Baseline is not a real part (0\,kN), so force gets 10.5 & every reference is a
+real population: routine, nearby settings, good parts \\ \addlinespace[3pt]
+IG, historical-mean baseline & Right for \N's question, but one point: no spread, blind to the bias &
+\N{} adds spread and robustness; \Ofam{} finds the bias \\ \addlinespace[3pt]
+Expected Gradients & Averages over whatever the data contain; a mix of \N{} and \Ofam{} set by an
+arbitrary ratio & references kept separate, one question each \\ \addlinespace[3pt]
+IG$^2$ (GradPath) & One steepest path: ranks force first, recovers half the locator, mixes the bias
+with compensating action & separates today's fault (\N), local leverage (\C) and the gap to good
+(\Ofam) \\ \addlinespace[3pt]
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{remarkbox}{Remark (what the triple reference adds).}
+\begin{enumerate}[leftmargin=*]
+\item \textbf{Each answer comes with its question.} Existing methods return one map without saying
+  which question it answers. Here each reference states its question, and the answers differ
+  (locator / force / locator + force).
+\item \textbf{It separates a new fault from a long-standing problem.} Only the contrast between \N{}
+  and \Ofam{} shows that the locator is new and the force bias is old.
+\item \textbf{It shows scale and direction in a flat region.} Path integration already recovers the
+  locator's magnitude (IG from $\mu_N$, \N{} and \Ofam{} all give 0.6); \C{} adds how large a
+  correction is needed (above 0.15\,mm) and which way to move.
+\item \textbf{Distributions show what single numbers hide.} The spread shows how robust a
+  conclusion is; groups in \Ofam{} show alternative fixes; covariance shows features that
+  substitute for each other.
+\end{enumerate}
+\end{remarkbox}
+
+\paragraph{Scope.} These advantages are shown on a designed four-feature toy with a known model and
+one test part. They support the idea; they do not establish performance. That requires the analytic
+Exp~II with ground truth, a sweep of $x_1$ or a population of faulty parts, and a real model, where
+IG$^2$ should also be run with the authors' code.
 
 %======================================================================
 \section{Setup}
@@ -70,8 +167,8 @@ plus a mildly warm shop.
   carries a chronic $+0.5$\,kN force bias. Its mean score is $\mathbb E f(B_N)=0.50$, and only about
   16\% of routine parts would pass the good-part rule. Routine is \emph{not} good.
 \item \C: $B_C=x+rU$ with $U\sim\mathrm{Unif}[-1,1]^4$ in raw units, for
-  $r\in\{0.01,\dots,1\}$. Reported as the scale-adjusted sensitivity
-  $S_{C,i}(r)=\sqrt{\mathbb E Z_{C,i}^2}\,/\,(r\sqrt{\mathbb E U_i^2})$.
+  $r\in\{0.01,\dots,1\}$. Reported as a mean $m_{C,i}$ (direction) and a std $s_{C,i}$ (leverage),
+  both divided by the perturbation size $r/\sqrt3$ (Sec.~\ref{sec:C}).
 \item \Ofam: trial parts from two good setups, kept if $|f|\le 0.2$. The pool keeps 7114 parts
   (A 3789, B 3325).
   \begin{itemize}
@@ -113,8 +210,9 @@ IG$^2$ (GradPath, simplified)  & 0.313 & 0.764 & 0.022 & 0 & steepest path: forc
 \midrule
 \N{} mean $m_N$                & 0.600 & 0.001 & 0.000 & 0 & changed vs routine: $x_1$ only \\
 \N{} std                       & 0.294 & 0.199 & 0.033 & 0 & \\
-\C{} $S_C$, $r=0.01$           & 0.034 & 1.000 & 0.088 & 0 & $\to|\nabla f(x)|$ \\
-\C{} $S_C$, $r=0.5$            & 1.406 & 1.000 & 0.361 & 0 & $x_1$ overtakes force \\
+\C{} std $s_C$, $r=0.01$       & 0.033 & 1.011 & 0.088 & 0 & $\to|\nabla f(x)|$ \\
+\C{} std $s_C$, $r=0.5$        & 1.239 & 0.987 & 0.368 & 0 & $x_1$ overtakes force \\
+\C{} mean $m_C$, $r=0.5$       & 0.697 & $-0.013$ & 0.011 & 0 & one-sided: lowering $x_1$ helps \\
 \Ofam{} mean $m_O$             & 1.005 & 0.502 & $-0.411$ & 0 & vs good: $x_1$ + force + $x_3$ \\
 \Ofam{} std                    & 0.462 & 0.126 & 0.442 & 0 & $x_3$ bimodal \\
 \bottomrule
@@ -146,39 +244,148 @@ different noise draw (0.28 vs 0.29).}
   to grow once routine parts themselves begin to reach the stop.
 \end{itemize}
 
+\paragraph{How to read \N.} For each routine part $b$, $Z_N(b)$ splits the gap $f(x)-f(b)$ across
+features. The \emph{mean} is the typical contribution, and the \emph{std} is how much that
+contribution depends on which routine part $x$ is compared with.
+\begin{table}[H]\centering\small
+\begin{tabular}{lrrrp{7.4cm}}
+\toprule
+Feature & mean & std & $P(Z>0)$ & Reading \\
+\midrule
+Locator & 0.60 & 0.29 & 1.00 & $Z_1\approx0.6-3b_1$. It is positive in every comparison, so this is a
+  consistent cause. The std reflects routine locator variation ($3\times0.1$), not uncertainty. \\
+Force & 0.00 & 0.20 & 0.50 & $Z_2=10.5-b_2$. Today's force equals routine, so the spread is routine
+  noise ($1\times0.2$) and not a cause. \\
+Compensation & 0.00 & 0.03 & 0.49 & no shift; small noise \\
+Temperature & 0 & 0 & -- & not used by $f$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]\centering\small
+\begin{tabular}{lp{7.8cm}}
+\toprule
+Pattern in $Z_N$ & Meaning \\
+\midrule
+$|$mean$|$ large, mean/std large, $P(Z>0)\approx0$ or 1 & \textbf{Changed from routine} in a way that matters: today's fault \\
+mean $\approx0$, std $>0$ & varies in routine but has not shifted; not a cause today \\
+mean $\approx0$, std $\approx0$ & not relevant to the model \\
+moderate mean, large std, $P(Z>0)\approx0.5$ & unclear; depends on the routine part used \\
+\bottomrule
+\end{tabular}
+\end{table}
+\noindent Two cautions. (i) The std is a spread across references, not the error of the mean; the
+error is $\text{std}/\sqrt{M}\approx0.005$. (ii) For a linear model $Z_i=w_i(x_i-b_i)$, so the std is
+$|w_i|\,\sigma_{N,i}$. Any excess over this reflects curvature along the paths.
+
 \begin{figure}[H]\centering
 \includegraphics[width=0.9\linewidth]{fig3_N_vs_meanbaseline.pdf}
 \caption{\N{} versus mean-baseline IG: same mean, different spread.}
 \label{fig:N}
 \end{figure}
 
-\subsection{\C: what responds locally, and at what scale}
+\subsection{\C: what responds locally, and at what scale}\label{sec:C}
+Like \N{} and \Ofam, \C{} is summarised by a mean and a std of its attributions. Both are divided by
+the size of the perturbation, $r\sqrt{\mathbb E U_i^2}=r/\sqrt3$, so that radii can be compared:
+\[
+m_{C,i}(r)=\frac{\mathbb E\,Z_{C,i}}{r/\sqrt3}\quad\text{(direction)},\qquad
+s_{C,i}(r)=\frac{\operatorname{std}Z_{C,i}}{r/\sqrt3}\quad\text{(leverage per unit move)}.
+\]
+The paper's combined sensitivity is $S_{C,i}=\sqrt{m_{C,i}^2+s_{C,i}^2}$ (an RMS). We report the two
+parts separately because they answer different questions.
 \begin{table}[H]\centering\small
-\begin{tabular}{rrrrr}
+\begin{tabular}{r|rrr|rrr|r|r|l}
 \toprule
-$r$ [mm] & $S_{C,1}$ & $S_{C,2}$ & $S_{C,3}$ & $S_{C,4}$\\
+& \multicolumn{3}{c|}{mean $m_C$ (direction)} & \multicolumn{3}{c|}{std $s_C$ (leverage)} & & & \\
+$r$ [mm] & $x_1$ & $x_2$ & $x_3$ & $x_1$ & $x_2$ & $x_3$ & $P(Z_1{>}0)$ & $S_{C,1}$ & landmark\\
 \midrule
-0.01 & 0.034 & 1.000 & 0.088 & 0\\
-0.05 & 0.047 & 1.000 & 0.090 & 0\\
-0.10 & 0.099 & 1.000 & 0.097 & 0\\
-0.20 & 0.392 & 1.000 & 0.123 & 0\\
-0.30 & 0.803 & 1.000 & 0.173 & 0\\
-0.50 & 1.406 & 1.000 & 0.361 & 0\\
-1.00 & 1.803 & 1.000 & 0.825 & 0\\
+0.010 & 0.00 & $-0.03$ & 0.00 & 0.03 & 1.01 & 0.09 & 0.49 & 0.03 & box entirely beyond the stop\\
+0.050 & 0.02 & $-0.01$ & 0.00 & 0.05 & 1.00 & 0.09 & 0.50 & 0.05 & \\
+0.100 & 0.04 & 0.00 & 0.00 & 0.09 & 1.00 & 0.10 & 0.61 & 0.10 & \\
+0.125 & 0.06 & $-0.01$ & 0.00 & 0.13 & 1.00 & 0.10 & 0.62 & 0.15 & \\
+\textbf{0.150} & 0.09 & 0.01 & 0.00 & 0.19 & 1.00 & 0.11 & 0.63 & 0.21 & lower edge of box reaches the stop\\
+0.175 & 0.13 & 0.01 & 0.00 & 0.27 & 1.00 & 0.12 & 0.64 & 0.30 & \\
+0.200 & 0.18 & 0.00 & 0.00 & 0.37 & 0.99 & 0.12 & 0.65 & 0.41 & \\
+0.250 & 0.27 & $-0.03$ & 0.00 & 0.53 & 0.99 & 0.14 & 0.66 & 0.59 & \\
+0.300 & 0.37 & 0.02 & 0.00 & 0.71 & 1.00 & 0.17 & 0.66 & 0.80 & \\
+\textbf{0.350} & 0.44 & $-0.02$ & 0.00 & 0.85 & 1.00 & 0.21 & 0.67 & 0.96 & box reaches $x_1<0$ (gate opens)\\
+\textbf{0.400} & 0.55 & $-0.02$ & 0.00 & 1.01 & 1.00 & 0.26 & 0.68 & 1.15 & $s_{C,1}$ overtakes force\\
+0.450 & 0.62 & 0.01 & 0.00 & 1.12 & 1.00 & 0.32 & 0.68 & 1.28 & \\
+0.500 & 0.70 & $-0.01$ & 0.01 & 1.24 & 0.99 & 0.37 & 0.68 & 1.42 & \\
+0.750 & 0.85 & 0.02 & 0.00 & 1.45 & 1.01 & 0.60 & 0.67 & 1.68 & \\
+1.000 & 0.96 & $-0.01$ & 0.01 & 1.60 & 1.00 & 0.84 & 0.66 & 1.87 & \\
 \bottomrule
 \end{tabular}
 \end{table}
+\noindent Each radius uses 4000 draws from its own random stream; the N, O and comparator draws are
+unchanged. The Monte Carlo error on $m_C$ is about $s_C/\sqrt{4000}$, i.e.\ 0.016 for force, so
+the force means ($|m_{C,2}|\le0.03$) are noise. The locator's mean and $P(Z_1>0)$ start rising
+slightly before $r=0.15$ because the stop's corner is smoothed (softplus, sharpness 30), which
+bends $f$ over roughly $\pm0.1$\,mm around 0.2.
 \begin{itemize}
-\item As $r\to0$, $S_C\to|\nabla f(x)|=(0.033,1,0.088,0)$, which recovers the gradient view.
-\item The locator stays flat until the box reaches back past the stop ($r\ge x_1-0.2=0.15$), then
-  rises. The ranking reverses at $r\approx0.37$\,mm (Fig.~\ref{fig:CO}a). This is on the scale of the
-  drift itself, about 3.5 routine standard deviations, which is physically meaningful. In v1 the
-  reversal sat at $r\approx2.3$.
-\item Compensation responds once the box reaches $x_1<0$, where its gate opens ($r\gtrsim0.35$).
-\item Reading: ``at today's setting only force moves the score. The locator matters if it can be
-  moved back by more than about 0.15\,mm.'' Because the box is symmetric, the mean $Z_C$ stays near 0
-  for small $r$, so the second moment is the right summary for \C.
+\item \textbf{Why the locator is silent for $r<0.15$} (Fig.~\ref{fig:Cpaths}). A C baseline $b$ is
+  joined to $x$ by a straight path, which covers locator values only between $b_1$ and $0.35$.
+  Integrating the gradient along that path gives $Z_{C,1}\approx g(0.35)-g(b_1)$, so only the stretch
+  of the path below the stop (where $\partial g/\partial x_1\approx3$) contributes. For $r<0.15$
+  every $b_1$ lies above 0.2, every path stays on the flat part, and $Z_{C,1}\approx0$. With a sharp
+  stop it would be exactly 0; the smoothed corner gives the small non-zero values. For $r>0.15$ a
+  share $(r-0.15)/(2r)$ of the baselines lies below the stop, and each contributes about
+  $3(0.2-b_1)$. Only baselines below today's value can do so, which is why the mean is positive.
+\item \textbf{The std $s_C$ is leverage.} For small $r$, $Z_{C,i}\approx-\partial_if(x)\,rU_i$, so the
+  mean is 0 and $s_C\to|\nabla f(x)|=(0.033,1,0.088,0)$. This recovers the gradient view, as the paper
+  predicts. The locator stays flat until the box reaches back past the stop ($r\ge x_1-0.2=0.15$),
+  then rises. It overtakes force at $r\approx0.40$\,mm (Fig.~\ref{fig:CO}a), which is on the scale of
+  the drift itself. Compensation gains leverage once the box reaches $x_1<0$, where its gate opens
+  ($r\gtrsim0.35$).
+\item \textbf{The mean $m_C$ is direction.} For a linear feature, moves up and down cancel, so the
+  mean is 0 at every $r$ (force; $P(Z>0)$ stays at 0.5). For the locator, moving \emph{up} does nothing
+  (on the stop) while moving \emph{down} reduces $f$. Once $r>0.15$ the response becomes one-sided: the
+  mean turns positive and $P(Z_1>0)$ rises to about 0.66. A positive mean says lowering the locator
+  helps and raising it does not.
+\item \textbf{Why not report only $S_C$.} At small $r$, $S_C=s_C$ because the mean vanishes. At larger
+  $r$ the RMS mixes the two: for the locator at $r=0.5$, $S_C=1.42$, of which the std is 1.24 and the
+  mean contributes the rest. Keeping $m_C$ and $s_C$ separate makes \C{} consistent with \N{} and
+  \Ofam{} (mean and spread for each) and keeps direction and leverage apart.
+\item By completeness, $\sum_i$ mean $Z_{C,i}=f(x)-\mathbb Ef(B_C)$, so the mean also tracks the
+  overall curvature of $f$ around $x$.
+\item Reading: ``at today's setting only force moves the score. The locator matters only if it is
+  moved back by more than about 0.15\,mm, and only downward.''
 \end{itemize}
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{fig6_C_paths.pdf}
+\caption{Mechanics of \C{} at the hard stop. (a) The locator term $g(x_1)$ and the C boxes for three
+radii. An IG path from $b_1$ to $0.35$ picks up attribution only on the stretch below the stop
+(thick orange); a path starting above the stop stays flat and gives $Z_1\approx0$. (b) Actual
+$Z_{C,1}$ for each C sample against its $b_1$, with the curve $g(0.35)-g(b_1)$. Samples at
+$b_1>0.2$ give zero; below 0.2 they follow the curve. At $r=0.5$ the extra scatter for $b_1<0$ comes
+from the compensation gate opening there, while the box also varies $x_3$.}
+\label{fig:Cpaths}
+\end{figure}
+
+\paragraph{What \C{} adds for a flat region.} The flat region is a gradient problem: any method
+that looks only at $x$ (gradient, Gradient$\times$input, SmoothGrad with small $\sigma$) misses the
+locator. Integrating along a path from a baseline \emph{outside} the flat region already fixes the
+\emph{magnitude}: IG from $\mu_N$, \N{} and \Ofam{} all recover the locator's 0.6. So \C{} is not
+the only reference that handles saturation. What \C{} adds is the \emph{scale}: by sweeping $r$ it
+shows how far the flat region extends ($s_{C,1}$ is near zero below $r=0.15$), how large a
+correction is needed before the locator responds, and which direction helps ($m_{C,1}>0$).
+SmoothGrad gives one point of this curve at an unreported $\sigma$ (0.04 at $\sigma=0.02$, 0.69 at
+$\sigma=0.2$); \C{} reports the whole curve with $r$ in physical units.
+
+\begin{table}[H]\centering\small
+\begin{tabular}{lp{8.2cm}}
+\toprule
+Pattern in $Z_C$ & Meaning \\
+\midrule
+$s_C$ large at small $r$ & \textbf{Leverage now}: a small adjustment moves the score (force) \\
+$s_C$ small at small $r$, large at larger $r$ & adjustable only by a large move; the needed size is
+  where $s_C$ rises (locator, $r\gtrsim0.15$\,mm) \\
+$m_C\ne0$ (one-sided) & the response depends on direction; the sign shows which way helps \\
+$s_C\approx0$ and $m_C\approx0$ at all $r$ & adjusting it does nothing (temperature) \\
+\bottomrule
+\end{tabular}
+\end{table}
+\noindent \C{} measures leverage, not cause: force has the most local leverage but did not cause
+today's excess.
 
 \subsection{\Ofam: what separates the part from good parts}
 \begin{itemize}
@@ -197,13 +404,88 @@ $r$ [mm] & $S_{C,1}$ & $S_{C,2}$ & $S_{C,3}$ & $S_{C,4}$\\
   terms reveal this.
 \end{itemize}
 
+\paragraph{How to read \Ofam.} Each baseline is a good part, so $Z_O(b)$ splits the gap
+$f(x)-f(b)\approx1.1$. Unlike \N, the std mixes variation within a setup with the gap between
+setups, so split by setup first.
+\begin{table}[H]\centering\small
+\begin{tabular}{lrrrr}
+\toprule
+& Locator & Force & Compensation & Locator + comp.\\
+\midrule
+vs setup A ($x_1\approx0$, $x_3\approx0$) & 0.59 & 0.51 & 0.00 & \textbf{0.59}\\
+vs setup B ($x_1\approx-0.5$, $x_3\approx0.5$) & 1.48 & 0.50 & $-0.88$ & \textbf{0.60}\\
+all good parts: mean (std) & 1.00 (0.46) & 0.50 (0.13) & $-0.41$ (0.44) & \\
+$P(Z>0)$ & 1.00 & 1.00 & 0.25 & \\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{itemize}
+\item \textbf{Force}: a large mean, small std and $P=1$. Every good part runs at lower force, so this
+  is the clearest signal, and it is the main thing \Ofam{} adds over \N.
+\item \textbf{Locator}: the std of 0.46 comes from the two groups; within each setup it is about 0.15.
+  Against setup A it is the drift up to the stop ($3\times0.2$). Against setup B the locator differs by
+  0.85\,mm: it gains $g(0.35)-g(-0.5)=2.1$ and gives up 0.62 of the compensation term (next item).
+\item \textbf{Compensation}: in setup B the term $3x_3\sigma(-10x_1)$ adds $+1.5$, cancelling the
+  locator's $-1.5$. Today it is 0. The drop of $-1.5$ is shared between the two features that switch
+  it off: compensation removed ($-0.88$) and locator moving into the off zone ($-0.62$). The negative
+  sign means the missing shim partly offsets a larger locator difference; it does not mean
+  compensation helps today. The pooled mean $-0.41$ matches neither group and should not be reported
+  alone.
+\item \textbf{Locator + compensation} is about 0.6 against either setup. Individually the two
+  features substitute for each other (correlation $-0.95$), but their sum is stable. The robust
+  reading is that the locator--compensation system accounts for 0.6 of the excess, and how it splits
+  depends on the target setup.
+\end{itemize}
+\begin{table}[H]\centering\small
+\begin{tabular}{lp{8.6cm}}
+\toprule
+Pattern in $Z_O$ & Meaning \\
+\midrule
+large mean, small std, $P(Z>0)=1$ & \textbf{Must change} to reach good, whichever good part is used (force) \\
+large std that splits into groups & several ways to reach good; read each group \\
+strong negative correlation between features & they substitute for each other; read their sum \\
+mean $\approx0$, std $\approx0$ & not a difference from good parts \\
+\bottomrule
+\end{tabular}
+\end{table}
+
 \begin{figure}[H]\centering
 \includegraphics[width=\linewidth]{fig4_local_and_opposing.pdf}
-\caption{(a) \C{} sensitivity against radius; the dashed orange line marks where the box first
+\caption{(a) \C{} against radius: std per unit move $s_C$ (markers) and the locator's mean $m_{C,1}$ (shaded); the dashed orange line marks where the box first
 reaches the stop. (b) \Ofam{} attributions split by setup. (c) Variance cancellation through negative
 covariance.}
 \label{fig:CO}
 \end{figure}
+
+\subsection{Reading the three references together}
+\begin{table}[H]\centering\small
+\begin{tabular}{lllp{5.4cm}p{3.2cm}}
+\toprule
+\N{} & \Ofam{} & \C{} (small $r$) & Interpretation & Today \\
+\midrule
+high & high & low & new fault; needs a large correction & locator \\
+$\approx0$ & high & high & long-standing problem; easy to adjust & force bias \\
+high & $\approx0$ & -- & changed, but does not affect quality & (none) \\
+$\approx0$ & $\approx0$ & $\approx0$ & irrelevant to the model, even if anomalous & temperature (3$\sigma$) \\
+-- & splits by group & -- & several valid fixes; pick one & compensation (setup B) \\
+\bottomrule
+\end{tabular}
+\end{table}
+\noindent\textbf{Diagnosis for today's part.}
+\begin{enumerate}
+\item \emph{Root cause} (\N): the locator drifted 0.35\,mm and the part reached the hard stop.
+\item \emph{Fixing it alone is not enough} (\Ofam): restoring the locator leaves $f\approx0.5$ from the
+  routine force bias, still outside $|f|\le0.2$. Force must also come down by about 0.5\,kN.
+\item \emph{What can be adjusted} (\C): force responds to small changes. The locator does nothing until
+  it is moved back by more than about 0.15\,mm, and the positive mean of $Z_{C,1}$ shows the
+  useful direction is down.
+\item \emph{Alternative} (\Ofam, setup B): switch to the compensated tooling setup; the force
+  correction is still needed.
+\item \emph{Temperature alarm}: not a cause in this model. Either it truly does not matter, or the
+  model is missing it, which is a question about the model and not about attribution.
+\end{enumerate}
+No single method reaches this diagnosis. \N{} alone points to the locator and leaves the part bad; the
+gradient points to force and misses the fault; \Ofam{} alone mixes the new fault with the old bias.
 
 \subsection{Comparators}
 \begin{itemize}
@@ -211,7 +493,9 @@ covariance.}
   above the locator (0.03), which is the actual cause.
 \item \textbf{SmoothGrad} with $\sigma=0.1$ partly recovers the locator (0.29), because some noise
   samples land on the linear side of the stop. The answer depends on $\sigma$, which acts as an
-  unreported local radius. This is the \C{} question answered at one undeclared scale.
+  unreported local radius. This is the \C{} question answered at one undeclared scale. Indeed,
+  SmoothGrad is within 3\% of \C{}'s std computed at exactly $r=\sigma\sqrt3$. A Gaussian with $\sigma=0.1$ has the same
+  standard deviation as a uniform box of half-width $0.1\sqrt3\approx0.17$.
 \item \textbf{Gradient$\times$input, zero-baseline IG}: force gets 10.5 because a force of 0\,kN
   is not physically meaningful. This is a baseline choice artefact.
 \item \textbf{IG with $\mu_N$} $\approx m_N$ but reports no spread and is blind to the force bias.
@@ -247,10 +531,34 @@ the stop) should carry over, but the numbers should be confirmed with the author
 
 \begin{figure}[H]\centering
 \includegraphics[width=\linewidth]{fig5_radar_fingerprints.pdf}
-\caption{Fingerprints (shape only; each radar scaled to its own maximum). Top row: RMS, or
-$S_C$ for \C; the dashed line is $|$mean$|$. Bottom row: $|$attribution$|$. The Expected Gradients
-panel shows RMS over its pooled reference, $(0.92,0.39,0.43)$, so it differs from its mean in
-Table~\ref{tab:main}.}
+\caption{Contrast of methods for the same part, on $x_1$--$x_3$ ($x_4$ is 0 for every method).
+\emph{Top}, in the order \N, \Ofam, \C: the three references, each answering its own question,
+each shown as mean attribution (filled) and std (dashed). For \C{} at $r=0.5$ both are per unit
+move: the mean ($+0.70$ on the locator, about 0 elsewhere) is the \emph{direction}, and the std
+($1.24, 0.99, 0.37$) is the \emph{leverage}. \Ofam{} is split by the setup of the good parts:
+against setup~A (green) the part differs in locator ($+0.59$) and force ($+0.50$); against setup~B
+(purple) the locator gap is larger ($+1.48$) but offset by compensation ($-0.88$), with the same net
+of about 0.6. Force is $+0.50$ against both, so the force bias does not depend on the setup. Within
+each setup the std is small (at most 0.15); pooling the two setups would mix them into a mean that
+describes no real good part and a std (0.46 on the locator) that mostly reflects the gap between
+setups. The split assumes the good parts carry a setup label. The fourth panel (zoomed scale, 0--1.1) compares \C{} just before and just after the stop
+at $r=0.15$, with mean (solid) and std (dashed) for each radius. At $r=0.1$ (grey) the box stays
+short of the stop and the locator is nearly silent (mean 0.04, std 0.09). At $r=0.2$ the box crosses
+the stop and both jump (mean 0.18, std 0.37), and at $r=0.3$ they double again (0.37, 0.71). Force
+stays at 1.0 throughout. The full 15-radius sweep is in Section~\ref{sec:C} and
+Figure~\ref{fig:CO}(a).
+\emph{Bottom}: each single-answer method (grey); a matched reference answer is drawn dashed, except for the gradient and SmoothGrad, where the correspondence is stated in text only.
+The gradient and SmoothGrad are matched by an exact correspondence, not a search: the gradient is
+\C{} in the limit $r\to0$ (evaluated at $r=0.01$), and SmoothGrad with noise $\sigma$ is \C{} at
+$r=\sigma\sqrt3\approx0.17$, the uniform box with the same std, computed at exactly that radius.
+They are 1\% and 3\% off respectively; the overlay is omitted because it coincides with the grey shape. The other methods are compared with every reference answer
+(the \N{} mean, the \Ofam{} means, and \C{} at all 15 radii) by relative distance
+$\|\,|v|-|v_{\text{ref}}|\,\|/\|v_{\text{ref}}\|$. An answer within 20\% is drawn and named;
+otherwise the panel says ``no match''. Only IG from $\mu_N$ matches ($\approx$\N{} mean).
+Expected Gradients (nearest: \Ofam{} mean, 32\% off), IG$^2$ (nearest: \C{} at $r=0.2$, 24\% off)
+and the two zero-baseline methods match none. All panels share one linear scale in attribution
+units; values above 1.6 are clipped and labelled, and hollow vertices mark negative values.}
+\label{fig:radar}
 \end{figure}
 
 %======================================================================
@@ -265,7 +573,7 @@ Table~\ref{tab:main}.}
 \item Distributional summaries (std, bimodality, covariance) carry information that point
   baselines and means do not.
 \item These conclusions hold at a realistic drift (3.5$\sigma$), not only at an extreme one.
-\item The analytic checks pass: completeness residual $<10^{-6}$; $S_C(r\to0)=|\nabla f|$;
+\item The analytic checks pass: completeness residual $<10^{-6}$; $s_C(r\to0)=|\nabla f|$;
   $\mathbf 1^\top C\mathbf 1=\operatorname{Var}f(B)$.
 \end{enumerate}
 
@@ -281,7 +589,7 @@ Temperature & 28\,\textdegree C (6$\sigma$) & 26.5\,\textdegree C (3$\sigma$)\\
 Compensation gate & $\sigma(-4x_1)$ & $\sigma(-10x_1)$, so it is off at $x$\\
 Setup B & $x_1\approx-1$, $x_3\approx0.97$ & $x_1\approx-0.5$, $x_3\approx0.5$\\
 $f(x)$ & 3.50 & 1.10\\
-C rank reversal & $r\approx2.3$ & $r\approx0.37$\\
+C rank reversal & $r\approx2.3$ & $r\approx0.40$ (std $s_C$)\\
 \bottomrule
 \end{tabular}
 \end{table}
