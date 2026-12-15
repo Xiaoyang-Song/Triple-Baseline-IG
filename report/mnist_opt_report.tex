@@ -1,0 +1,490 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{booktabs,graphicx,amsmath,amssymb,amsthm,xcolor,float,caption,enumitem,array}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\usepackage{microtype}
+\usepackage[T1]{fontenc}
+\usepackage{textcomp}
+\usepackage{url}
+\usepackage{framed}
+\definecolor{remarkbg}{RGB}{238,244,252}
+\definecolor{remarkframe}{RGB}{37,125,224}
+\newenvironment{remarkbox}[1]{%
+  \def\FrameCommand{\fboxsep=9pt\fboxrule=0.8pt\fcolorbox{remarkframe}{remarkbg}}%
+  \MakeFramed{\advance\hsize-\width\FrameRestore}\noindent\textbf{#1}\par\smallskip}%
+  {\endMakeFramed}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{../triple_ref/mnist_opt/figs/}}
+\setlist{itemsep=2pt,topsep=3pt}
+\newcommand{\N}{\textsf{N}}
+\newcommand{\C}{\textsf{C}}
+\newcommand{\Ofam}{\textsf{O}}
+\newcommand{\GD}{\textsf{GD}}
+\newtheorem{prop}{Proposition}
+\captionsetup{font=small}
+\DeclareMathOperator*{\argmin}{arg\,min}
+\DeclareMathOperator*{\argmax}{arg\,max}
+\input{mnist_opt_numbers.tex}
+
+\title{Triple-Reference IG for Optimization on Images:\\[2pt]\large Semantic repair of misread digits with a learned knowledge selector}
+\author{Optimization extension, MNIST}
+\date{14 December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We carry IG-guided optimization from the toy to images. A digit that a CNN reads correctly receives a fault
+or a printed adversarial pattern, and must be repaired under an $\ell_1$ budget so that the CNN reads the
+true class \emph{and} an independent, adversarially trained judge agrees. Each reference family proposes a
+different move: \N{} restores the loss-carrying pixels from the item's own history, \Ofam{} paints them from
+exemplars of the desired digit, and \C{} takes a masked local step. An IG mask decides which pixels are worth
+the budget. Plain gradient descent fixes the model but not the meaning (\GDsucc{} under the working budget,
+and below 0.5 on faults even with a generous one). The IG-masked reference moves repair \Osucc{} (\Ofam{}
+alone). A PPO selector over the four kinds of knowledge reaches \RLsucc{} with \RLevals{} model evaluations
+per part. That matches greedy selection over all knowledge (\GreedySucc) at $1/\GreedyRatio$ of its compute,
+beats the best fixed knowledge by 7 points and simple switching rules by 1.5--2.5 points, and ties a hand-written rule on
+the completeness gaps. Its policy is readable: always \Ofam{} first, then \N{} or \C{} as a finisher, chosen
+from two completeness gaps; a depth-3 tree keeps \TreeFid{} of its choices. On images the knowledge
+state matters less than in the toy (+0.007 over the same PPO without it).
+\end{abstract}
+
+% =====================================================================
+\section{Summary}
+
+\subsection*{From the toy to images}
+The toy showed that attribution can steer an optimizer: each reference proposes a different finite
+move, an IG mask decides which inputs are worth paying for, and a learned selector picks the reference
+from IG completeness gaps. Images add one difficulty the toy did not have: \textbf{meaning}. A classifier
+can be flipped by a small, invisible pixel pattern. Such an edit ``succeeds'' for the model, but a human
+would still read the old digit. So the repair must fix the model \emph{and} preserve, or restore, what
+the image means.
+
+We measure meaning with an independent \emph{judge}: a second classifier with a different architecture,
+adversarially trained so that it does not share the target's fragile directions. The judge never enters
+an update. It stands in for a human reader, and a repair counts only if both the model and the judge
+read the true digit.
+
+\begin{table}[H]\centering\small
+\begin{tabular}{@{}l L{4.0cm} L{4.3cm} L{3.6cm}@{}}
+\toprule
+knowledge & move it proposes & question its attribution answers & right call when \\ \midrule
+\GD{} & small gradient step & --- & (never alone: edits are not semantic) \\
+\N{} (history) & restore the loss-carrying pixels from earlier captures of the same item & does the history explain the loss? & sudden fault \\
+\Ofam{} (exemplars) & paint the loss-carrying pixels from the nearest exemplars of the desired digit & do the exemplars explain the loss? & almost always useful, unless they are misaligned \\
+\C{} (box, radius $r$) & local masked step over a box & does a local perturbation explain the loss? & fragile (attacked) inputs \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{remarkbox}{Main findings (test set, \Nreach{} reachable parts)}
+\begin{enumerate}[leftmargin=*]
+\item \textbf{Meaning is the hard part.} Plain \GD{} repairs \GDsucc{} of the parts; with a generous budget
+it fixes the model on every part, yet the judge agrees on fewer than half of the faulted ones. Sparse \GD{}
+fixes the model on \GDsparseTarget{} but repairs only \GDsparseSucc.
+\item \textbf{The IG mask makes references affordable.} Copying a reference, or even the clean digit, does
+not fit the budget (0.00--0.17). Masked moves toward the same references repair up to \Osucc.
+\item \textbf{The three references are complementary.} \N{} wins on sudden faults and on the new scanner,
+\Ofam{} on persistent faults, \C{} on attacked inputs. No fixed choice is best everywhere.
+\item \textbf{The selector is as good as greedy at the cost of one update.} PPO reaches \RLsucc{}
+(seeds \RLrange) with \RLevals{} evaluations per part; greedy over all knowledge reaches \GreedySucc{} with
+\GreedyEvals. The selector beats always-\Ofam{} by \OdiffRL{} and the data-first rule by \DataFirstDiff.
+\item \textbf{Honest limits.} A hand-written rule on the gaps ties the selector (\ExpertSucc), and the
+knowledge state adds only \NoKSdiff. On images, most of the gain comes from the masked reference moves
+themselves and from a simple ``\Ofam{} first, then a finisher'' structure.
+\end{enumerate}
+\end{remarkbox}
+
+% =====================================================================
+\section{Problem formulation}\label{sec:form}
+
+\paragraph{Models.} The \emph{target} $f$ is the MNIST CNN of the attribution study (98.98\% test
+accuracy), with logits $z(x)\in\mathbb R^{10}$ for $x\in[0,1]^{784}$. The \emph{judge} $J$ is a separate CNN
+(5$\times$5 convolutions, 1024-unit layer), adversarially trained with PGD ($\ell_\infty$, $\epsilon=0.3$). It
+reaches 99.2\% clean accuracy and 91\% under a 20-step attack. It is used only to score finished repairs.
+
+\paragraph{Task.} A deployed digit $x^{\rm clean}$ of true class $y$ receives a fault and becomes $x^0$,
+which the target misreads. Find
+\begin{equation}
+x^\star\in\argmin_{x}\ L(x)\quad\text{s.t.}\quad x\in[0,1]^{784},\quad C(x)=\|x-x^0\|_1\le B,
+\end{equation}
+with the repair loss
+\begin{equation}
+L(x)=\Big[\max_{k\ne y}z_k(x)-z_y(x)+\kappa\Big]_+,\qquad \kappa=3,
+\end{equation}
+so $L=0$ means the target reads $y$ with a logit margin of at least 3. The budget limits the total ink
+change.
+
+\paragraph{Success.} A repair $x_T$ \emph{succeeds} if $L(x_T)=0$ \textbf{and} $\argmax_kJ_k(x_T)=y$. The
+first condition alone we call ``model fixed''. The optimizer only sees $f$; the clean image is never used.
+
+\paragraph{Feasibility.} Every proposal $z$ is retracted onto the feasible set:
+\begin{equation}
+\Pi(z)=x^0+s\,(\tilde z-x^0),\qquad \tilde z=\mathrm{clip}_{[0,1]}(z),\qquad s=\min\big(1,\,B/\|\tilde z-x^0\|_1\big).
+\end{equation}
+
+% =====================================================================
+\section{The knowledge-guided update}\label{sec:update}
+
+\subsection{IG of the repair loss}
+For a reference $b$, the IG of $L$ is
+\begin{equation}
+Z_i(x;b)=(x_i-b_i)\int_0^1\partial_iL\big(b+\alpha(x-b)\big)\,d\alpha,\qquad \sum_iZ_i(x;b)=L(x)-L(b),
+\end{equation}
+computed with a 16-node midpoint rule. $Z_i>0$ means that pixel $i$, at its current value rather than the
+reference's, carries part of the loss.
+
+\paragraph{IG mask.} $M_\rho(Z)$ keeps the smallest set of pixels with the largest positive $Z_i$ whose sum
+reaches a share $\rho$ of $\sum_i[Z_i]_+$, for $\rho\in\{0.3,0.6,0.9\}$. Pixels that do not carry the loss are
+not touched. This keeps the edit cheap and local, and it is what makes the reference moves semantic: only
+the strokes that matter for the decision are changed.
+
+\subsection{Knowledge steps}
+\paragraph{\N{} and \Ofam: masked moves toward references.}
+\begin{itemize}[leftmargin=*]
+\item \N: the references are 16 earlier captures of the same item (shifts of up to one pixel, gain
+0.85--1, noise 0.03).
+\item \Ofam: the references are the 16 training images of class $y$ nearest to $x^0$ in pixel space.
+\end{itemize}
+For each of the 4 references $b$ nearest to $x$ (in $\ell_1$), the candidates are
+\begin{equation}
+z_{b,\rho,\alpha}=\Pi\big(x+\alpha\,M_\rho(Z(x;b))\odot(b-x)\big),\qquad\alpha\in\{0.5,1\},
+\end{equation}
+which gives 24 candidates.
+
+\paragraph{\C: local box.} Draw 16 points $b_m=\mathrm{clip}(x+u_m)$ with $u_m\sim U[-r,r]^{784}$, and compute
+their IG. The box slope is the regression of the attributions on the displacements:
+\begin{equation}
+s_i=\frac{\sum_mZ_i(x;b_m)\,(x_i-b_{m,i})}{\sum_m(x_i-b_{m,i})^2}.
+\end{equation}
+The candidates are:
+\begin{itemize}[leftmargin=*]
+\item masked slope steps $\Pi\big(x-t\,d\big)$, with $d=s\odot M_\rho(\bar Z)/\|s\odot M_\rho(\bar Z)\|_1$ and
+$\bar Z=\frac1{16}\sum_mZ(x;b_m)$, for $t\in\{0.25,0.5,\dots,16\}$ capped by the budget left;
+\item masked moves toward the best box point $b^\star=\argmin_mL(b_m)$, as for \N{} and \Ofam.
+\end{itemize}
+Radii $r\in\{0.1,0.3,0.5\}$ are separate actions.
+
+\paragraph{\GD{}.} $\Pi(x-t\,\nabla L/\|\nabla L\|_1)$ with the same step grid. As a stronger baseline we also
+use \emph{sparse} \GD, which masks the gradient to the pixels carrying a share $\rho$ of $\|\nabla L\|_1$. This
+is the $\ell_1$-steepest-descent direction.
+
+\subsection{One update}
+Each candidate costs one forward pass. Among the candidates, take the cheapest one that reaches $L=0$;
+otherwise take the one with the lowest $L$. Accept it only if $L$ decreases.
+\begin{prop}
+For any sequence of knowledge choices, every iterate is feasible, and $L(x_{t+1})\le L(x_t)$.
+\end{prop}
+\noindent Every candidate passes through $\Pi$, and a candidate is accepted only if it lowers $L$. A poor
+choice can waste a step and compute, but it cannot break the budget or make the repair worse for the model.
+It \emph{can} make the repair less meaningful. That is the risk the selector has to learn.
+
+% =====================================================================
+\section{Situations and stage 1 (fixed rules)}\label{sec:stage1}
+
+\subsection{Four situations}
+Deployed images come from the MNIST test set; the exemplar database is the training set. Each deployed
+digit draws one situation:
+\begin{table}[H]\centering\small
+\begin{tabular}{@{}L{3.1cm} L{4.6cm} L{2.4cm} L{2.2cm} L{1.4cm}@{}}
+\toprule
+situation & what happened & history (\N) & exemplars (\Ofam) & right call \\ \midrule
+sudden fault & a stroke is added or a spot erased on this capture & clean & aligned & \N{} or \Ofam \\
+sudden fault, new scanner & same, on a scanner that places digits 3\,px off-centre & clean, same scanner & misaligned & \N \\
+persistent fault & the same stroke or spot sits on the scanner, so every capture has it & faulty & aligned & \Ofam \\
+attacked input & an adversarial pattern ($\ell_\infty\le0.05$--$0.3$) is printed on the item; the judge still reads $y$ & carries the pattern & aligned & \C \\
+\bottomrule
+\end{tabular}
+\end{table}
+\noindent
+\begin{itemize}[leftmargin=*]
+\item \textbf{Faults} are the cheapest of 96 random candidates (strokes of length 5--14, or erased disks of
+radius 2--3.5 on ink) that make \emph{both} the target and the judge misread. So the fault changes the
+meaning, and a repair must change it back.
+\item \textbf{Attacks} are $\ell_\infty$ PGD on the target, with the smallest $\epsilon$ that gives a wrong-class
+margin of at least 3 while the judge still reads $y$. Here the meaning never changed: only the model is
+fooled.
+\item \textbf{Budget.} For each part, $c^{\rm ref}$ is the cheapest successful repair found by any single fixed
+rule with a generous budget ($3\times$ the fault size). The working budget is
+$B=\beta\,c^{\rm ref}$ with $\beta\sim U[1.0,1.3]$, as in the toy. Parts that no rule repairs are
+``unreachable'' and excluded from success rates.
+\item \textbf{Splits.} There are \Nepisodes{} parts. Test images 0--5999 are used for training, 6000--7999
+for validation and 8000--9999 for test (\Ntest{} parts, \Nreach{} reachable).
+\end{itemize}
+
+\subsection{Results}
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{figM1_examples.pdf}
+\caption{One test part per situation, repaired by each fixed rule. Columns 1--4 show the clean digit
+(never seen by the optimizer), the faulted input, one history capture and the nearest exemplar. Columns
+5--8 show the repairs. Frame colour: green = model and judge read the true digit; orange = model fixed but
+judge not; red = not repaired.}
+\label{fig:examples}
+\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{figM2_matrix.pdf}
+\caption{\textbf{Left:} repair success of each fixed rule by situation (reachable test parts). Red
+outlines mark the reference whose data are valid. \textbf{Right:} how often each rule fixes the model, and
+how often the judge agrees.}
+\label{fig:matrix}
+\end{figure}
+
+\paragraph{Gradient descent fixes the model, not the meaning.} Under the working budget plain \GD{} fixes the
+model on only \GDtarget{} of the parts and repairs \GDsucc. Its $\ell_1$ steps spread over many pixels and use up
+the budget. With a generous budget ($3\times$ the fault size) the picture changes but the message sharpens:
+plain \GD{} then fixes the model on \emph{every} part, using only 23\% of the budget, yet the judge agrees on
+only 48--49\% of the faulted parts. The edits are small, diffuse patterns that flip the target and leave the
+digit unchanged for any other reader (Figure~\ref{fig:examples}, column \GD). Sparse \GD{} is a fairer
+gradient baseline. It fixes the model on \GDsparseTarget{} of the parts under the working budget, but the
+judge agrees on only \GDsparseSucc{}, and on the faults only 0.37--0.44.
+
+\paragraph{The IG mask is what makes reference moves affordable.} Moving the whole image toward a
+reference fails under the budget: copying the nearest exemplar repairs 0.01 of the parts, copying the
+history median 0.00, and even restoring the clean digit (an oracle, retracted onto the budget) only 0.17.
+The same references, moved only on the pixels that carry the loss, repair \Osucc{} (\Ofam) and \Nsucc{}
+(\N). The mask spends the budget on the strokes that decide the class.
+
+\paragraph{Each reference has its own situation} (Figure~\ref{fig:matrix}, red outlines):
+\begin{itemize}[leftmargin=*]
+\item \textbf{\N{}} restores sudden faults (0.84), also on the new scanner (0.77), because the history
+was captured on the same scanner. It fails when the history carries the fault (persistent, 0.03) or the
+attack pattern (0.09).
+\item \textbf{\Ofam{}} is the workhorse: 0.79--0.86 everywhere except the new scanner (0.64), where the
+exemplars are 3\,px out of register and the masked move paints ink in the wrong place.
+\item \textbf{\C{}} is the attack specialist: 0.94 on attacked inputs, but 0.36--0.45 on faults. A small
+local step undoes a fragile adversarial pattern, but it cannot redraw a stroke.
+\end{itemize}
+No fixed knowledge is best everywhere. A rule that opens with \Ofam{} and falls back to \N{} and \C{} on
+a stall already reaches 0.82--0.90 per situation, and greedy selection over all six updates 0.77--0.99, at
+the price of running every update every step. Stage 2 asks whether a learned selector can match greedy
+selection at the price of a single update.
+
+% =====================================================================
+\section{The knowledge selector (stage 2)}\label{sec:mdp}
+
+\subsection{Markov decision process}
+An episode is one faulty part, with horizon $T=8$.
+
+\paragraph{Action.} $a_t\in\{\GD,\N,\Ofam,\C(0.1),\C(0.3),\C(0.5)\}$.
+
+\paragraph{State.} $s_t\in\mathbb R^{20}$ has two parts.
+
+\emph{Optimizer status:}
+\begin{itemize}[leftmargin=*]
+\item $L_t/L_0$ and $\log_{10}L_t$;
+\item budget used, $C(x_t)/B$, and $t/T$;
+\item the last relative loss drop and the number of stalled steps;
+\item the gradient leverage $\log_{10}(\|\nabla L\|_1B/L)$;
+\item the last action (one-hot).
+\end{itemize}
+
+\emph{Knowledge summaries}, from forward passes on the references and one box IG at $r=0.2$:
+\begin{itemize}[leftmargin=*]
+\item \textbf{\N{} gap} $(L_t-\mathbb E_\N L)/L_t$: does the history explain the loss?
+\item \textbf{\Ofam{} gap} $(L_t-\mathbb E_\Ofam L)/L_t$: do the exemplars explain it?
+\item \textbf{\C{} gap} $(L_t-\mathbb E_{\rm box}L)/L_t$: does a small local perturbation explain it? This is
+the fragility signal that flagged attacks in the attribution study.
+\item \N{} and \Ofam{} affordability: the $\ell_1$ distance to the history median and to the nearest
+exemplar, divided by $B$;
+\item the history spread;
+\item \C{} saturation, $\log_{10}(\|s\|_1/\|\nabla L\|_1)$.
+\end{itemize}
+All gaps are clipped to $[-1,1]$.
+
+\paragraph{Reward.}
+\begin{equation}
+r_t=\frac{L_t-L_{t+1}}{L_0}-\lambda_C\frac{C(x_{t+1})-C(x_t)}{B}-\lambda_E\frac{q_t}{1000}-\kappa'
++R\,\mathbf 1\{\text{episode ends},\ L=0,\ \argmax J=y\},
+\end{equation}
+with $\lambda_C=0.3$, $\lambda_E=0.02$, $\kappa'=0.02$ and $R=1.5$; $q_t$ is the model evaluations in step
+$t$. The judge enters \emph{only} through the terminal bonus, during training. It plays the role of a
+human who rates finished repairs. The policy never queries it.
+
+\subsection{Learning}
+PPO with separate actor and critic MLPs (20--64--64, tanh):
+\begin{itemize}[leftmargin=*]
+\item GAE with $\gamma=0.99$ and $\lambda=0.95$; clip 0.2; entropy weight 0.03; value-loss weight 0.5;
+\item Adam with learning rate $3\cdot10^{-4}$; 4 epochs of minibatches of 256; gradient norm clipped to 0.5;
+\item 128 parts per update (fresh budgets each time) for 400 updates, i.e.\ 51\,200 training episodes;
+\item validation on 400 held-out parts every 10 updates; test with the greedy policy $\argmax_a\pi$.
+\end{itemize}
+The environment runs all parts of an update in parallel on one GPU, about 2.7\,s per update.
+There are 3 seeds with the knowledge features and 3 with them set to zero.
+
+\paragraph{Comparators.}
+\begin{itemize}[leftmargin=*]
+\item every fixed knowledge, plain and sparse \GD{} (also with 30 steps), and random selection;
+\item \emph{greedy over all knowledge}: run all six updates every step, keep the best by the loss, and pay
+for all of them;
+\item \emph{data-first rule}: \Ofam, then \N{} after a stall, then \C(0.1) after a second stall;
+\item \emph{gap-switch rule}: \Ofam{} first, then on a stall \N{} if the \N{} gap exceeds 0.5, else \C(0.1);
+\item a hand-written rule on the gaps: \C(0.1) if the \C{} gap exceeds 0.5, else \N{} if the \N{} gap exceeds 0.5,
+else \Ofam;
+\item the same PPO without the knowledge summaries;
+\item a depth-3 tree distilled from the policy.
+\end{itemize}
+
+% =====================================================================
+\section{Results}\label{sec:results}
+
+\subsection{Convergence}
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{figM3_training.pdf}
+\caption{Training curves, 3 seeds each (thin) and their mean (thick).}
+\label{fig:train}
+\end{figure}
+All six runs converge. Validation success rises from 0.05--0.81 at initialization to about 0.90 within 100
+updates and stays flat (0.90--0.91) to update 400; compute falls from about 2\,000 to about 820 model
+evaluations per part as the policy stops using expensive actions. The seeds agree to within 0.004 on
+the test set. The runs with and without the knowledge state are indistinguishable during training: the
+knowledge state is not needed to find the ``\Ofam{} first'' structure, which carries most of the return.
+
+\paragraph{Is the plateau a training artefact?} We checked two changes on seed 0. A stronger semantic
+bonus ($R=4$) gives the same policy and the same validation success (0.907). A larger entropy weight (0.1)
+makes the policy explore \N{} as a first action on sudden faults and on the new scanner; new-scanner
+success rises from 0.82 to 0.89, but sudden-fault success falls from 0.89 to 0.85, and the overall
+validation success stays at 0.90--0.91. The plateau is a property of the action set, not of the optimizer.
+
+\subsection{Comparison}
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{figM4_compare.pdf}
+\caption{Test results on reachable parts. \textbf{Left:} repair success against compute. \textbf{Right:} model
+fixed (grey) and repair success (colour).}
+\label{fig:compare}
+\end{figure}
+\begin{table}[H]\centering\small
+\resizebox{\linewidth}{!}{\input{mnist_opt_table_rl.tex}}
+\caption{Test results on reachable parts. Columns: repair success per situation, model fixed, repair success,
+model evaluations per part, and the paired-bootstrap difference (selector minus row, 95\% interval).}
+\label{tab:rl}
+\end{table}
+
+\begin{itemize}[leftmargin=*]
+\item \textbf{Against fixed knowledge.} The selector beats always-\Ofam{} by \OdiffRL{} and all other fixed
+choices by 0.28--0.80, with fewer evaluations than any of them.
+\item \textbf{Against greedy.} Greedy selection over all six updates reaches \GreedySucc{}, the same as the
+selector (\GreedyDiff), but needs \GreedyEvals{} evaluations per part, \GreedyRatio$\times$ as many. It
+fixes the model more often (0.997 against \RLtarget) because it always takes the largest loss drop, but the
+largest drop is not always the most meaningful one.
+\item \textbf{Against switching rules.} The data-first rule (\DataFirstSucc) and the gap-switch rule
+(\GapSwitchSucc) are both significantly below the selector (\DataFirstDiff{} and \GapSwitchDiff). The
+hand-written rule on the gaps ties it overall (\ExpertSucc) with a different profile: it opens with \N{}
+when the history explains the loss, which is better on sudden faults and on the new scanner
+(0.84 and 0.81 against 0.82 and 0.76), and worse on attacked inputs (0.90 against 0.94).
+\item \textbf{Knowledge state.} The same PPO without the knowledge summaries reaches \NoKSsucc{}. The
+difference, \NoKSdiff, is significant but small; it comes almost entirely from attacked inputs
+(0.91 against 0.94), where the \C{} gap tells the policy to switch to the local step.
+\end{itemize}
+
+\subsection{What the policy does, and why}
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{figM5_policy.pdf}
+\caption{What the selector does, by situation (test parts, 3 seeds). The first action is always \Ofam.
+\textbf{Left:} the finisher, i.e.\ the first action other than \Ofam{} (``none'': \Ofam{} only).
+\textbf{Right:} shares of all steps. Parts that fail run all 8 steps, so they weigh more here.}
+\label{fig:policy}
+\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{figM6_trajectories.pdf}
+\caption{One test part per situation, repaired by the selector. Each image is the state after a step, with
+the model's and the judge's readings. Under each image are the completeness gaps the policy saw before
+its next choice. The last column shows the total edit (red: ink added; blue: ink removed).}
+\label{fig:traj}
+\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{figM7_why.pdf}
+\caption{\textbf{Left:} the second decision (after the opening \Ofam) on test parts that are not yet
+repaired, placed by the \N{} and \C{} gaps after that step (marker: situation; colour: choice).
+\textbf{Middle:} counterfactual finishers. Repair success of the fixed schedules ``\Ofam, then always $X$'' by
+situation; the black line is the selector. \textbf{Right:} the share of the initial loss removed by each
+kind of step in the selector's runs.}
+\label{fig:why}
+\end{figure}
+\paragraph{The policy.} The selector always opens with \Ofam{} (Figure~\ref{fig:policy}). On most parts
+that one step, sometimes repeated, completes the repair: no other knowledge is used on 96\% of the
+sudden faults and 99\% of the persistent ones. A finisher is used where the exemplars alone fall short:
+\N{} on 18\% of the new-scanner parts, and \C(0.1) on 19\% of the attacked ones.
+
+\paragraph{Why these finishers.} The middle panel of Figure~\ref{fig:why} replaces the selector's
+choice by a fixed finisher. On the new scanner, the misaligned exemplars leave stroke residue that the
+item's own, aligned history removes: ``\Ofam, then \N'' reaches 0.74 against 0.67 for \Ofam{} alone. On
+attacked inputs, the remaining loss is a fragile pattern that a local step undoes: ``\Ofam, then \C(0.1)''
+reaches 0.94 against 0.80. On sudden and persistent faults, the finisher does not matter. No single
+finisher is best in every situation, and the selector matches or beats the best one in each.
+
+\paragraph{How it decides.} The left panel shows the state at the second decision. The policy picks \N{}
+when the history still explains part of the remaining loss (\N{} gap above $-1$), and \C(0.1) when it does
+not but a local perturbation does (\N{} gap near $-1$, \C{} gap high). Gaps near $-1$ mean that the
+references have a higher loss than the current image, which is common once \Ofam{} has removed most of the
+loss. This is the decision the distilled tree encodes (Section~\ref{sec:tree}).
+
+\paragraph{Examples.} Figure~\ref{fig:traj} shows one repair per situation. In each, \Ofam{} redraws the
+loss-carrying strokes and removes most of the loss (right panel of Figure~\ref{fig:why}: 96--100\%); the
+finisher removes the last few percent, which decides whether the repair reaches $L=0$ within the
+budget. The total edits are local: ink is added or removed along the
+strokes that changed the reading, not spread over the image.
+
+\subsection{The distilled rule}\label{sec:tree}
+A depth-3 tree fitted to the selector's choices on validation states reproduces \TreeFid{} of its choices
+on the test states and repairs \TreeSucc{} as a policy, within 0.002 of the selector:
+\begin{itemize}[leftmargin=*]
+\item first step: \Ofam;
+\item afterwards, if the history still explains part of the loss (\N{} gap $>-0.86$): \C(0.1) if a local
+perturbation explains it (\C{} gap $>0.30$), else \N;
+\item if the history is much worse than the current image (\N{} gap $\le-0.86$): \C(0.1) if the box slope is
+weaker than the gradient ($\C$ saturation $\le0$), else \N.
+\end{itemize}
+The rule reads as the three questions in order: the exemplars first, because they almost always explain
+the loss; then the local box, if the remaining loss is fragile; then the history.
+
+% =====================================================================
+\section{Is the design justified?}
+\paragraph{Is RL overkill here?} Partly, and more than in the toy. The structure the selector finds is
+simple: \Ofam{} first, then a finisher chosen from two gaps. A hand-written rule on the gaps ties it, and
+the distilled tree matches it. What the RL adds is a principled way to find this structure and its
+thresholds, without hand-tuning, and the finisher choice that beats the fixed switching rules by
+1.5--1.8 points. A deployment could train the selector once and ship the tree.
+
+\paragraph{Is the knowledge state needed?} On images, much less than in the toy. The opening \Ofam{} step
+removes almost all of the loss in every situation, so the remaining decision is narrow. The knowledge
+state matters only for the finisher on attacked inputs.
+
+\paragraph{What carries over from the toy.} The IG mask and the three reference families do. The mask is
+what makes reference moves affordable and keeps the edits on the strokes that decide the class; the
+three references cover each other's failures (Figure~\ref{fig:matrix}). Compared with gradient steps,
+the knowledge-guided update produces repairs that an independent reader agrees with.
+
+\paragraph{What does not.} The selector's advantage over good rules is smaller. Images have one strong
+default reference (\Ofam) and a narrow finisher decision, whereas the toy had no single reference that
+worked in most situations.
+
+\section{Limitations}
+\begin{itemize}[leftmargin=*]
+\item The judge is a model, not a human. It is adversarially trained and architecturally different from
+the target, and the plain-gradient results show it rejects non-semantic edits. A human study would be the
+real test.
+\item Faults are synthetic (strokes, erased spots, printed adversarial patterns), and the four situations
+were designed around the three questions. Their mix sets the overall numbers.
+\item The budget is relative to the cheapest repair that any single fixed rule finds, so ``reachable''
+depends on those rules.
+\item The judge's verdict is used as a training reward. A deployment would need human ratings, or a
+judge it trusts, to train the selector.
+\end{itemize}
+
+\section*{Reproduction}
+Code is in \path{triple_ref/mnist_opt/}:
+\begin{itemize}[leftmargin=*]
+\item \texttt{judge.py}: the judge.
+\item \texttt{common.py} and \texttt{make\_episodes.py}: faults, situations, references.
+\item \texttt{ops.py}: the batched update and state.
+\item \texttt{budgets.py} and \texttt{stage1.py}: budgets and fixed rules.
+\item \texttt{train\_rl.py SEED USE\_FEATURES UPDATES}: PPO.
+\item \texttt{eval\_rl.py}, \texttt{make\_figures\_*.py} and \texttt{make\_numbers.py}: evaluation, figures and
+numbers.
+\end{itemize}
+Everything ran on one V100 GPU.
+
+\end{document}

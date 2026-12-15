@@ -1,0 +1,23 @@
+\begin{tabular}{@{}l cccc ccc c@{}}
+\toprule
+ & \multicolumn{4}{c}{repair success by situation} & \multicolumn{3}{c}{all reachable parts} & ours minus row \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-8}
+method & sudden & new scanner & persistent & attacked & model fixed & repaired & evaluations & [95\% CI] \\ \midrule
+gradient descent & 0.01 & 0.02 & 0.02 & 0.14 & 0.11 & 0.052 & 2392 & $+0.797$ [0.773, 0.822] \\
+sparse gradient descent & 0.36 & 0.43 & 0.39 & \textbf{0.99} & 0.79 & 0.567 & 1187 & $+0.282$ [0.248, 0.315] \\
+always \N & 0.83 & 0.73 & 0.02 & 0.09 & 0.49 & 0.436 & 1965 & $+0.413$ [0.372, 0.453] \\
+always \Ofam & 0.82 & 0.67 & 0.86 & 0.80 & 0.89 & 0.781 & 951 & $+0.068$ [0.053, 0.085] \\
+always \C(0.1) & 0.37 & 0.45 & 0.43 & 0.92 & 0.78 & 0.563 & 2205 & $+0.286$ [0.252, 0.321] \\
+\midrule
+random selection & 0.56 & 0.62 & 0.54 & 0.80 & 0.83 & 0.642 & 1708 & $+0.207$ [0.176, 0.238] \\
+data-first (\Ofam, \N, \C{} on stall) & 0.83 & 0.76 & 0.86 & 0.89 & 0.95 & 0.835 & 912 & $+0.015$ [0.005, 0.024] \\
+\Ofam, then \C{} on stall & \textbf{0.83} & 0.70 & \textbf{0.87} & 0.91 & 0.94 & 0.825 & 959 & $+0.025$ [0.014, 0.036] \\
+gap-switch (\Ofam, then \N{} or \C{} by \N{} gap) & 0.83 & 0.72 & 0.86 & 0.92 & 0.94 & 0.832 & 939 & $+0.018$ [0.008, 0.028] \\
+hand rule on the gaps & \textbf{0.84} & \textbf{0.81} & 0.84 & 0.90 & 0.94 & 0.847 & 988 & $+0.002$ [-0.023, 0.028] \\
+greedy over all knowledge & 0.81 & 0.75 & 0.84 & \textbf{0.99} & 1.00 & 0.850 & 1488 & $-0.001$ [-0.022, 0.019] \\
+\midrule
+selector distilled to depth-3 tree & 0.82 & 0.76 & 0.86 & 0.94 & 0.96 & 0.847 & 898 & $+0.002$ [-0.004, 0.009] \\
+PPO selector, no knowledge state & 0.83 & 0.76 & \textbf{0.87} & 0.91 & 0.96 & 0.842 & 904 & $+0.007$ [0.002, 0.013] \\
+\textbf{PPO selector (ours)} & 0.82 & 0.76 & \textbf{0.87} & 0.94 & 0.96 & 0.849 & 892 &  \\
+\bottomrule
+\end{tabular}

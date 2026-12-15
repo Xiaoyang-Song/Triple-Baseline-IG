@@ -1,0 +1,117 @@
+always GD                                sem 0.052 tgt 0.108 cost/B 0.9999999403953552 evals 2392 | 0.01 0.02 0.02 0.14
+always N                                 sem 0.436 tgt 0.495 cost/B 0.9247210025787354 evals 1965 | 0.83 0.73 0.02 0.09
+always O                                 sem 0.781 tgt 0.891 cost/B 0.9476865530014038 evals 951 | 0.82 0.67 0.86 0.80
+always C 0.1                             sem 0.563 tgt 0.785 cost/B 0.9999999403953552 evals 2205 | 0.37 0.45 0.43 0.92
+always C 0.3                             sem 0.574 tgt 0.816 cost/B 0.9999999403953552 evals 2023 | 0.41 0.46 0.42 0.92
+always C 0.5                             sem 0.544 tgt 0.764 cost/B 1.0 evals 2157 | 0.39 0.43 0.46 0.83
+GD sparse                                sem 0.567 tgt 0.790 cost/B 0.8838808536529541 evals 1187 | 0.36 0.43 0.39 0.99
+GD sparse, 30 steps                      sem 0.588 tgt 0.827 cost/B 0.8891817331314087 evals 2409 | 0.39 0.46 0.42 0.99
+random selection                         sem 0.642 tgt 0.831 cost/B 1.0 evals 1708 | 0.56 0.62 0.54 0.80
+greedy over all knowledge                sem 0.850 tgt 0.997 cost/B 0.8977426290512085 evals 1488 | 0.81 0.75 0.84 0.99
+hand-written rule on the gaps            sem 0.847 tgt 0.935 cost/B 0.9504131078720093 evals 988 | 0.84 0.81 0.84 0.90
+data-first rule                          sem 0.835 tgt 0.948 cost/B 0.9616066813468933 evals 912 | 0.83 0.76 0.86 0.89
+O, then C on stall                       sem 0.825 tgt 0.936 cost/B 0.9594916701316833 evals 959 | 0.83 0.70 0.87 0.91
+O, then N or C by the N gap              sem 0.832 tgt 0.943 cost/B 0.9603570699691772 evals 939 | 0.83 0.72 0.86 0.92
+RL + knowledge state s0                  sem 0.848 tgt 0.962 cost/B 0.963752269744873 evals 907 | 0.82 0.76 0.87 0.94
+RL + knowledge state s1                  sem 0.848 tgt 0.963 cost/B 0.963752269744873 evals 885 | 0.82 0.76 0.88 0.94
+RL + knowledge state s2                  sem 0.852 tgt 0.968 cost/B 0.9648226499557495 evals 884 | 0.82 0.76 0.87 0.95
+RL without knowledge state s0            sem 0.840 tgt 0.955 cost/B 0.9616156816482544 evals 901 | 0.82 0.76 0.87 0.91
+RL without knowledge state s1            sem 0.843 tgt 0.959 cost/B 0.9618188738822937 evals 896 | 0.83 0.76 0.88 0.91
+RL without knowledge state s2            sem 0.844 tgt 0.958 cost/B 0.9617217779159546 evals 914 | 0.83 0.75 0.87 0.93
+|--- t/T <= 0.06
+|   |--- class: 2
+|--- t/T >  0.06
+|   |--- N gap <= -0.86
+|   |   |--- C saturation <= -0.00
+|   |   |   |--- class: 3
+|   |   |--- C saturation >  -0.00
+|   |   |   |--- class: 1
+|   |--- N gap >  -0.86
+|   |   |--- C gap <= 0.30
+|   |   |   |--- class: 1
+|   |   |--- C gap >  0.30
+|   |   |   |--- class: 3
+
+distilled tree (depth 3)                 sem 0.847 tgt 0.959 cost/B 0.9623322486877441 evals 898 | 0.82 0.76 0.86 0.94
+tree fidelity 0.9602053915275995
+RL minus always O                                 +0.068 [+0.053, +0.085]
+RL minus always N                                 +0.413 [+0.372, +0.453]
+RL minus always C 0.1                             +0.286 [+0.252, +0.321]
+RL minus always GD                                +0.797 [+0.773, +0.822]
+RL minus GD sparse                                +0.282 [+0.248, +0.315]
+RL minus random selection                         +0.207 [+0.176, +0.238]
+RL minus greedy over all knowledge                -0.001 [-0.022, +0.019]
+RL minus hand-written rule on the gaps            +0.002 [-0.023, +0.028]
+RL minus data-first rule                          +0.015 [+0.005, +0.024]
+RL minus O, then C on stall                       +0.025 [+0.014, +0.036]
+RL minus O, then N or C by the N gap              +0.018 [+0.008, +0.028]
+RL minus RL without knowledge state (mean of 3 seeds) +0.007 [+0.002, +0.013]
+RL minus distilled tree (depth 3)                 +0.002 [-0.004, +0.009]
+{
+ "sudden fault": {
+  "GD": 0.0,
+  "N": 0.0,
+  "O": 1.0,
+  "C 0.1": 0.0,
+  "C 0.3": 0.0,
+  "C 0.5": 0.0
+ },
+ "sudden fault, new scanner": {
+  "GD": 0.0,
+  "N": 0.0,
+  "O": 1.0,
+  "C 0.1": 0.0,
+  "C 0.3": 0.0,
+  "C 0.5": 0.0
+ },
+ "persistent fault": {
+  "GD": 0.0,
+  "N": 0.0,
+  "O": 1.0,
+  "C 0.1": 0.0,
+  "C 0.3": 0.0,
+  "C 0.5": 0.0
+ },
+ "attacked input": {
+  "GD": 0.0,
+  "N": 0.0,
+  "O": 1.0,
+  "C 0.1": 0.0,
+  "C 0.3": 0.0,
+  "C 0.5": 0.0
+ }
+}
+{
+ "sudden fault": {
+  "GD": 0.0,
+  "N": 0.157,
+  "O": 0.8289999999999998,
+  "C 0.1": 0.013999999999999999,
+  "C 0.3": 0.0,
+  "C 0.5": 0.0
+ },
+ "sudden fault, new scanner": {
+  "GD": 0.0,
+  "N": 0.241,
+  "O": 0.657,
+  "C 0.1": 0.102,
+  "C 0.3": 0.0,
+  "C 0.5": 0.0
+ },
+ "persistent fault": {
+  "GD": 0.0,
+  "N": 0.016666666666666666,
+  "O": 0.9473333333333332,
+  "C 0.1": 0.036000000000000004,
+  "C 0.3": 0.0,
+  "C 0.5": 0.0
+ },
+ "attacked input": {
+  "GD": 0.0,
+  "N": 0.023666666666666666,
+  "O": 0.5673333333333334,
+  "C 0.1": 0.4086666666666667,
+  "C 0.3": 0.0,
+  "C 0.5": 0.0
+ }
+}

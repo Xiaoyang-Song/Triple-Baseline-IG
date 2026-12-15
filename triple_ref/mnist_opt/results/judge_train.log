@@ -1,0 +1,12 @@
+epoch 0 clean 0.9803 pgd20 0.7395 10s
+epoch 1 clean 0.9868 pgd20 0.8170 19s
+epoch 2 clean 0.9881 pgd20 0.8680 27s
+epoch 3 clean 0.9894 pgd20 0.8755 36s
+epoch 4 clean 0.9887 pgd20 0.8890 45s
+epoch 5 clean 0.9889 pgd20 0.8870 54s
+epoch 6 clean 0.9891 pgd20 0.8880 63s
+epoch 7 clean 0.9912 pgd20 0.8965 72s
+epoch 8 clean 0.9897 pgd20 0.9060 80s
+epoch 9 clean 0.9911 pgd20 0.9085 89s
+epoch 10 clean 0.9915 pgd20 0.9070 98s
+epoch 11 clean 0.9917 pgd20 0.9115 107s

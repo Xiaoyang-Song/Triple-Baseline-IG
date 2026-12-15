@@ -1,0 +1,8 @@
+Traceback (most recent call last):
+  File "/nfs/turbo/coe-sunwbgt/xysong/Triple-Baseline-IG/triple_ref/mnist_opt/make_figures_traj.py", line 165, in <module>
+    gaps_first={SITUATIONS[k]: {n: float(np.median(O0[rm & (sit == k), F[n]])) for n in ["N gap", "O gap", "C gap", "N afford", "O afford"]} for k in range(4)}),
+  File "/nfs/turbo/coe-sunwbgt/xysong/Triple-Baseline-IG/triple_ref/mnist_opt/make_figures_traj.py", line 165, in <dictcomp>
+    gaps_first={SITUATIONS[k]: {n: float(np.median(O0[rm & (sit == k), F[n]])) for n in ["N gap", "O gap", "C gap", "N afford", "O afford"]} for k in range(4)}),
+  File "/nfs/turbo/coe-sunwbgt/xysong/Triple-Baseline-IG/triple_ref/mnist_opt/make_figures_traj.py", line 165, in <dictcomp>
+    gaps_first={SITUATIONS[k]: {n: float(np.median(O0[rm & (sit == k), F[n]])) for n in ["N gap", "O gap", "C gap", "N afford", "O afford"]} for k in range(4)}),
+NameError: name 'O0' is not defined. Did you mean: '.0'?

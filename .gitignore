@@ -8,3 +8,6 @@ tri_ref_synthetic/outputs/
 
 
 tri_ref_*/
+
+# large regenerable data (make_episodes.py)
+triple_ref/mnist_opt/results/**/episodes.pt

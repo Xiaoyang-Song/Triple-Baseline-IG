@@ -46,7 +46,8 @@ possible adjustment cost and \RLevals{} model evaluations per part. It uses all 
 (\N{} \RLuseN, \Ofam{} \RLuseO, \C{} \RLuseC{} of knowledge steps), each in its own situation. Two
 cheaper alternatives fall short: trying every reference at every step reaches \GreedySucc{} with
 \GreedyEvals{} evaluations, and the same policy without the attribution features reaches \NoKSsucc. The
-policy distils into a depth-3 rule on two IG completeness gaps and a saturation ratio.
+policy's first choice is read off two IG completeness gaps; a depth-3 tree keeps \TreeFid{} of its
+choices and reaches \TreeSucc.
 \end{abstract}
 
 % =====================================================================

@@ -1,0 +1,79 @@
+[rl_ks_s0] upd    0  val sem 0.809 tgt 0.949 cost 0.98 evals 1053 ret nan  7s
+      sudden fault                 sem 0.78 first [0.0, 0.0, 0.69, 0.0, 0.31, 0.0] all [0.0, 0.0, 0.67, 0.0, 0.33, 0.0]
+      sudden fault, new scanner    sem 0.68 first [0.0, 0.0, 0.5, 0.0, 0.5, 0.0] all [0.02, 0.0, 0.56, 0.05, 0.36, 0.0]
+      persistent fault             sem 0.91 first [0.0, 0.0, 0.68, 0.0, 0.32, 0.0] all [0.07, 0.0, 0.67, 0.01, 0.25, 0.0]
+      attacked input               sem 0.90 first [0.0, 0.0, 0.33, 0.0, 0.67, 0.0] all [0.12, 0.0, 0.56, 0.04, 0.27, 0.0]
+[rl_ks_s0] upd   10  val sem 0.830 tgt 0.907 cost 0.96 evals 906 ret 1.763  36s
+[rl_ks_s0] upd   20  val sem 0.830 tgt 0.907 cost 0.96 evals 906 ret 1.848  63s
+[rl_ks_s0] upd   30  val sem 0.835 tgt 0.912 cost 0.96 evals 903 ret 1.857  90s
+[rl_ks_s0] upd   40  val sem 0.854 tgt 0.931 cost 0.96 evals 898 ret 1.877  117s
+[rl_ks_s0] upd   50  val sem 0.859 tgt 0.936 cost 0.96 evals 889 ret 1.861  144s
+      sudden fault                 sem 0.87 first [0.0, 0.0, 1.0, 0.0, 0.0, 0.0] all [0.0, 0.0, 1.0, 0.0, 0.0, 0.0]
+      sudden fault, new scanner    sem 0.77 first [0.0, 0.0, 1.0, 0.0, 0.0, 0.0] all [0.0, 0.0, 0.97, 0.03, 0.0, 0.0]
+      persistent fault             sem 0.94 first [0.0, 0.0, 1.0, 0.0, 0.0, 0.0] all [0.0, 0.0, 1.0, 0.0, 0.0, 0.0]
+      attacked input               sem 0.88 first [0.0, 0.0, 1.0, 0.0, 0.0, 0.0] all [0.0, 0.0, 0.93, 0.07, 0.0, 0.0]
+[rl_ks_s0] upd   60  val sem 0.886 tgt 0.965 cost 0.96 evals 868 ret 1.833  171s
+[rl_ks_s0] upd   70  val sem 0.886 tgt 0.963 cost 0.96 evals 869 ret 1.926  199s
+[rl_ks_s0] upd   80  val sem 0.886 tgt 0.965 cost 0.96 evals 871 ret 1.944  225s
+[rl_ks_s0] upd   90  val sem 0.899 tgt 0.976 cost 0.96 evals 875 ret 1.950  252s
+[rl_ks_s0] upd  100  val sem 0.894 tgt 0.973 cost 0.96 evals 874 ret 1.997  279s
+      sudden fault                 sem 0.89 first [0.0, 0.0, 1.0, 0.0, 0.0, 0.0] all [0.0, 0.01, 0.97, 0.03, 0.0, 0.0]
+      sudden fault, new scanner    sem 0.78 first [0.0, 0.0, 1.0, 0.0, 0.0, 0.0] all [0.0, 0.01, 0.73, 0.26, 0.0, 0.0]
+      persistent fault             sem 0.96 first [0.0, 0.0, 1.0, 0.0, 0.0, 0.0] all [0.0, 0.0, 0.98, 0.02, 0.0, 0.0]
+      attacked input               sem 0.96 first [0.0, 0.0, 1.0, 0.0, 0.0, 0.0] all [0.0, 0.0, 0.59, 0.41, 0.0, 0.0]
+[rl_ks_s0] upd  110  val sem 0.899 tgt 0.976 cost 0.96 evals 859 ret 1.848  306s
+[rl_ks_s0] upd  120  val sem 0.899 tgt 0.979 cost 0.96 evals 840 ret 1.986  333s
+[rl_ks_s0] upd  130  val sem 0.904 tgt 0.981 cost 0.96 evals 831 ret 1.804  360s
+[rl_ks_s0] upd  140  val sem 0.910 tgt 0.987 cost 0.96 evals 821 ret 1.949  386s
+[rl_ks_s0] upd  150  val sem 0.896 tgt 0.973 cost 0.96 evals 823 ret 1.946  413s
+      sudden fault                 sem 0.88 first [0.0, 0.0, 1.0, 0.0, 0.0, 0.0] all [0.0, 0.05, 0.95, 0.01, 0.0, 0.0]
+      sudden fault, new scanner    sem 0.81 first [0.0, 0.0, 1.0, 0.0, 0.0, 0.0] all [0.0, 0.18, 0.81, 0.01, 0.0, 0.0]
+      persistent fault             sem 0.94 first [0.0, 0.0, 1.0, 0.0, 0.0, 0.0] all [0.0, 0.1, 0.9, 0.0, 0.0, 0.0]
+      attacked input               sem 0.96 first [0.0, 0.0, 1.0, 0.0, 0.0, 0.0] all [0.0, 0.07, 0.65, 0.28, 0.0, 0.0]
+[rl_ks_s0] upd  160  val sem 0.904 tgt 0.981 cost 0.96 evals 839 ret 1.929  440s
+[rl_ks_s0] upd  170  val sem 0.894 tgt 0.971 cost 0.96 evals 819 ret 1.956  466s
+[rl_ks_s0] upd  180  val sem 0.907 tgt 0.984 cost 0.96 evals 822 ret 1.962  493s
+[rl_ks_s0] upd  190  val sem 0.902 tgt 0.979 cost 0.96 evals 844 ret 2.038  519s
+[rl_ks_s0] upd  200  val sem 0.902 tgt 0.981 cost 0.96 evals 837 ret 1.866  546s
+      sudden fault                 sem 0.89 first [0.0, 0.0, 1.0, 0.0, 0.0, 0.0] all [0.0, 0.04, 0.94, 0.01, 0.0, 0.0]
+      sudden fault, new scanner    sem 0.82 first [0.0, 0.0, 1.0, 0.0, 0.0, 0.0] all [0.0, 0.11, 0.7, 0.19, 0.0, 0.0]
+      persistent fault             sem 0.96 first [0.0, 0.0, 1.0, 0.0, 0.0, 0.0] all [0.0, 0.0, 0.98, 0.02, 0.0, 0.0]
+      attacked input               sem 0.95 first [0.0, 0.0, 1.0, 0.0, 0.0, 0.0] all [0.0, 0.0, 0.58, 0.42, 0.0, 0.0]
+[rl_ks_s0] upd  210  val sem 0.902 tgt 0.979 cost 0.96 evals 837 ret 1.914  573s
+[rl_ks_s0] upd  220  val sem 0.907 tgt 0.984 cost 0.96 evals 822 ret 1.911  599s
+[rl_ks_s0] upd  230  val sem 0.907 tgt 0.984 cost 0.96 evals 822 ret 1.892  625s
+[rl_ks_s0] upd  240  val sem 0.910 tgt 0.987 cost 0.96 evals 821 ret 1.871  652s
+[rl_ks_s0] upd  250  val sem 0.907 tgt 0.984 cost 0.96 evals 815 ret 1.919  678s
+      sudden fault                 sem 0.89 first [0.0, 0.0, 1.0, 0.0, 0.0, 0.0] all [0.0, 0.05, 0.94, 0.01, 0.0, 0.0]
+      sudden fault, new scanner    sem 0.82 first [0.0, 0.0, 1.0, 0.0, 0.0, 0.0] all [0.0, 0.2, 0.74, 0.06, 0.0, 0.0]
+      persistent fault             sem 0.96 first [0.0, 0.0, 1.0, 0.0, 0.0, 0.0] all [0.0, 0.03, 0.95, 0.02, 0.0, 0.0]
+      attacked input               sem 0.97 first [0.0, 0.0, 1.0, 0.0, 0.0, 0.0] all [0.0, 0.0, 0.6, 0.4, 0.0, 0.0]
+[rl_ks_s0] upd  260  val sem 0.902 tgt 0.979 cost 0.96 evals 841 ret 2.002  704s
+[rl_ks_s0] upd  270  val sem 0.910 tgt 0.987 cost 0.96 evals 820 ret 1.935  731s
+[rl_ks_s0] upd  280  val sem 0.904 tgt 0.981 cost 0.96 evals 824 ret 1.944  757s
+[rl_ks_s0] upd  290  val sem 0.907 tgt 0.984 cost 0.96 evals 812 ret 1.947  783s
+[rl_ks_s0] upd  300  val sem 0.904 tgt 0.981 cost 0.96 evals 822 ret 1.959  809s
+      sudden fault                 sem 0.89 first [0.0, 0.0, 1.0, 0.0, 0.0, 0.0] all [0.0, 0.06, 0.94, 0.0, 0.0, 0.0]
+      sudden fault, new scanner    sem 0.82 first [0.0, 0.0, 1.0, 0.0, 0.0, 0.0] all [0.0, 0.23, 0.74, 0.03, 0.0, 0.0]
+      persistent fault             sem 0.96 first [0.0, 0.0, 1.0, 0.0, 0.0, 0.0] all [0.0, 0.08, 0.91, 0.02, 0.0, 0.0]
+      attacked input               sem 0.96 first [0.0, 0.0, 1.0, 0.0, 0.0, 0.0] all [0.0, 0.09, 0.61, 0.3, 0.0, 0.0]
+[rl_ks_s0] upd  310  val sem 0.904 tgt 0.981 cost 0.96 evals 832 ret 1.946  836s
+[rl_ks_s0] upd  320  val sem 0.907 tgt 0.984 cost 0.96 evals 828 ret 1.967  862s
+[rl_ks_s0] upd  330  val sem 0.907 tgt 0.984 cost 0.96 evals 824 ret 1.936  888s
+[rl_ks_s0] upd  340  val sem 0.902 tgt 0.979 cost 0.96 evals 821 ret 2.020  915s
+[rl_ks_s0] upd  350  val sem 0.910 tgt 0.987 cost 0.96 evals 810 ret 2.000  941s
+      sudden fault                 sem 0.89 first [0.0, 0.0, 1.0, 0.0, 0.0, 0.0] all [0.0, 0.05, 0.94, 0.01, 0.0, 0.0]
+      sudden fault, new scanner    sem 0.82 first [0.0, 0.0, 1.0, 0.0, 0.0, 0.0] all [0.0, 0.21, 0.74, 0.05, 0.0, 0.0]
+      persistent fault             sem 0.96 first [0.0, 0.0, 1.0, 0.0, 0.0, 0.0] all [0.0, 0.03, 0.95, 0.02, 0.0, 0.0]
+      attacked input               sem 0.98 first [0.0, 0.0, 1.0, 0.0, 0.0, 0.0] all [0.0, 0.0, 0.61, 0.39, 0.0, 0.0]
+[rl_ks_s0] upd  360  val sem 0.907 tgt 0.987 cost 0.96 evals 809 ret 1.880  968s
+[rl_ks_s0] upd  370  val sem 0.904 tgt 0.981 cost 0.96 evals 827 ret 1.982  994s
+[rl_ks_s0] upd  380  val sem 0.904 tgt 0.981 cost 0.96 evals 858 ret 1.816  1021s
+[rl_ks_s0] upd  390  val sem 0.910 tgt 0.987 cost 0.96 evals 811 ret 1.945  1047s
+[rl_ks_s0] upd  400  val sem 0.907 tgt 0.984 cost 0.96 evals 823 ret 1.906  1073s
+      sudden fault                 sem 0.89 first [0.0, 0.0, 1.0, 0.0, 0.0, 0.0] all [0.0, 0.06, 0.94, 0.0, 0.0, 0.0]
+      sudden fault, new scanner    sem 0.82 first [0.0, 0.0, 1.0, 0.0, 0.0, 0.0] all [0.0, 0.26, 0.73, 0.01, 0.0, 0.0]
+      persistent fault             sem 0.96 first [0.0, 0.0, 1.0, 0.0, 0.0, 0.0] all [0.0, 0.06, 0.92, 0.02, 0.0, 0.0]
+      attacked input               sem 0.97 first [0.0, 0.0, 1.0, 0.0, 0.0, 0.0] all [0.0, 0.02, 0.58, 0.41, 0.0, 0.0]
+[rl_ks_s0] done
+finished
