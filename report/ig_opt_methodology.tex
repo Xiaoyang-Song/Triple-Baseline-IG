@@ -6,6 +6,7 @@
 \usepackage[T1]{fontenc}
 \usepackage{textcomp}
 \usepackage{framed}
+\usepackage{algorithm,algorithmic}
 \definecolor{remarkbg}{RGB}{238,244,252}
 \definecolor{remarkframe}{RGB}{37,125,224}
 \newenvironment{whybox}{%
@@ -21,6 +22,7 @@
 \newcommand{\R}{\mathbb R}
 \newcommand{\E}{\mathbb E}
 \newcommand{\Fs}{\mathcal F}
+\newcommand{\Rf}{\mathcal R}
 \newtheorem{prop}{Proposition}
 \newtheorem{lemma}{Lemma}
 \theoremstyle{definition}
@@ -28,44 +30,88 @@
 \captionsetup{font=small}
 \DeclareMathOperator*{\argmin}{arg\,min}
 \DeclareMathOperator*{\argmax}{arg\,max}
+\renewcommand{\algorithmiccomment}[1]{\hfill{\small\textit{#1}}}
 
 \title{Attribution-Guided Optimization with Three Reference Families:\\[2pt]\large Methodology}
-\author{Common framework of the toy (regression) and MNIST (image repair) studies}
-\date{14 December 2026}
+\author{Main setting: regression repair (toy study) \quad$\cdot$\quad Variant: image repair (MNIST study)}
+\date{15 December 2026}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-This note states the method behind both optimization studies in one framework. A faulty input $x^0$ must be
-adjusted, at a bounded cost, until a model's loss reaches its target and the result is still valid. Each
-reference family of the attribution study --- history (\N), contrast examples (\Ofam), and a local box (\C)
---- proposes a different finite move. Integrated Gradients (IG) of the loss against the reference decides
-which inputs are worth changing (the \emph{IG mask}), and IG completeness turns each family into one number
-saying whether that reference can explain the loss (the \emph{completeness gap}). A learned selector reads
-these numbers and picks the family for each step. Every term and every design choice is defined and
-justified below. Where the two studies differ, both versions are given.
+This note states one optimization method and two instances of it. A faulty input $x^0$ must be adjusted, at
+a bounded cost, until a model's loss reaches its target. At every step a selector chooses one source of
+knowledge --- history (\N), good contrast examples (\Ofam), a local box (\C), or none (\GD). The chosen source
+proposes a few finite, feasible moves: Integrated Gradients (IG) of the loss against its references decides
+which inputs to change (the \emph{IG mask}) and the references say toward what values. The best proposal is
+then polished by one projected-gradient step and accepted only if the loss decreases. IG completeness also
+turns each source into one number, the \emph{completeness gap}, which tells the selector whether that
+source can explain the current loss. The \emph{main method} is stated for regression, where the toy study
+applies it as written. The image study is a variant that switches off the gradient polish and adds a
+validity check, for reasons given in Section~\ref{sec:variant}. Every term and design choice is defined and
+justified.
 \end{abstract}
 
 \tableofcontents
 \newpage
 
 % =====================================================================
-\section{Overview}
+\section{Overview}\label{sec:overview}
 
-The method has three layers.
-\begin{enumerate}[leftmargin=*]
-\item \textbf{An optimization problem} (Section~\ref{sec:problem}): reduce a non-negative loss $L$ starting
-from the faulty input $x^0$, inside a box and within a cost budget measured from $x^0$.
-\item \textbf{An update rule} (Sections~\ref{sec:ig}--\ref{sec:update}): given the current point $x_t$ and
-a choice of knowledge $k_t\in\{\GD,\N,\Ofam,\C(r)\}$, propose finite candidate moves, make them feasible,
-and accept the best one only if the loss decreases. This rule is safe for any sequence of choices.
-\item \textbf{A selector} (Sections~\ref{sec:gaps}--\ref{sec:learning}): a policy that chooses $k_t$ from
-the optimizer's status and from attribution summaries of the three reference families, trained by
-reinforcement learning.
-\end{enumerate}
-The update rule is where attribution acts on the input (which coordinates to move, and toward what). The
-selector is where attribution acts as information (which reference is trustworthy now).
+\subsection{The method in one paragraph}
+Start at the faulty input. At each step: (1) summarize the state, including one completeness gap per
+reference family; (2) let the selector choose a knowledge source; (3) build a handful of candidate moves from
+that source, each made feasible by a closed-form map; (4) pick the candidate with the lowest loss;
+(5) \emph{polish} it with one projected-gradient step with line search; (6) accept the result only if the loss
+went down. Stop when the loss reaches its target or after $T$ steps. Attribution therefore acts twice: on
+the input, by deciding which coordinates a move changes and toward what (Sections~\ref{sec:ig}--\ref{sec:steps});
+and as information, by telling the selector which reference to trust (Section~\ref{sec:gaps}).
+
+\begin{algorithm}[H]
+\caption{Attribution-guided repair with gradient polish (main method)}\label{alg:main}
+\begin{algorithmic}[1]
+\REQUIRE faulty input $x^0$; costs $c$; budget $B$; reference sets $\Rf_\N,\Rf_\Ofam$; loss $L$; tolerance $\varepsilon$; selector $\pi$; horizon $T$
+\STATE $x_0\leftarrow x^0$
+\FOR{$t=0,1,\dots,T-1$}
+  \IF{$L(x_t)\le\varepsilon$}
+    \STATE \textbf{stop} \COMMENT{target reached}
+  \ENDIF
+  \STATE $s_t\leftarrow\phi(x_t)$ \COMMENT{status and completeness gaps (Sec.~\ref{sec:gaps}, \ref{sec:mdp})}
+  \STATE $a_t\leftarrow\pi(s_t)\in\{\GD,\N,\Ofam,\C(r_1),\C(r_2),\C(r_3)\}$ \COMMENT{choose the knowledge}
+  \STATE $P_t\leftarrow P_{a_t}(x_t)$ \COMMENT{feasible candidates (Sec.~\ref{sec:steps}); $P_t=\emptyset$ for \GD}
+  \STATE $y_t\leftarrow\argmin_{z\in\{x_t\}\cup P_t}L(z)$ \COMMENT{pick}
+  \STATE $w_t\leftarrow\Pi\big(y_t-\eta^\star\tilde\nabla L(y_t)\big)$, \ $\eta^\star=\argmin_{\eta\in H}L\big(\Pi(y_t-\eta\tilde\nabla L(y_t))\big)$ \COMMENT{polish}
+  \STATE $x_{t+1}\leftarrow w_t$ \textbf{if} $L(w_t)<L(x_t)$ \textbf{else} $x_t$ \COMMENT{accept}
+\ENDFOR
+\RETURN the last iterate
+\end{algorithmic}
+\end{algorithm}
+
+\noindent Here $\Pi$ is the feasibility map (Section~\ref{sec:proj}), $\tilde\nabla L$ the projected gradient and
+$H=\{0,2^0,2^{-1},\dots,2^{-8}\}$ the line-search grid (Section~\ref{sec:update}). Because $\eta=0$ is in $H$,
+the polish never makes the picked candidate worse. When the selector chooses \GD{} there are no candidates,
+$y_t=x_t$, and the step is plain projected gradient descent.
+
+\subsection{Main method and image variant}
+The image study changes five components of Algorithm~\ref{alg:main}. Everything else --- the problem
+template, IG of the loss, the three families, masked finite moves, the feasibility map, acceptance,
+completeness gaps and the selector --- is shared.
+\begin{table}[H]\centering\small
+\begin{tabular}{@{}L{2.8cm} L{5.2cm} L{6.6cm}@{}}
+\toprule
+component & main method (regression; toy) & image variant (MNIST) \\ \midrule
+validity $V$ & none: a small loss is a valid fix & an independent judge must read the true class \\
+polish & projected-gradient step with line search & none; \GD{} remains a separate action \\
+pick & lowest loss & cheapest candidate with $L=0$, else lowest loss \\
+IG mask & coordinates with $\ge5\%$ of the positive attribution & smallest set holding a share $\rho\in\{0.3,0.6,0.9\}$ \\
+budget & $B\sim U[0.5,3]$; reachability by an oracle & $B=\beta\,c^{\rm ref}$, $\beta\sim U[1.0,1.3]$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+\noindent Each change follows from the image setting: 784 inputs instead of 5, and a validity requirement
+that a regression set point does not have (Section~\ref{sec:variant}). Remaining numerical settings
+(reference counts, grids, horizon, reward weights) are listed in Appendix~\ref{app:settings}.
 
 \subsection*{Notation}
 \begin{table}[H]\centering\small
@@ -84,11 +130,13 @@ $C(x)$ & the adjustment cost $\sum_ic_i|x_i-x^0_i|$, always measured from $x^0$ 
 $B$ & the budget: the largest allowed adjustment cost \\
 $\Fs$ & the feasible set $\{x\in\mathcal X:\ C(x)\le B,\ x_I=x^0_I\}$ \\
 $\Pi$ & the feasibility map (radial retraction) onto $\Fs$ \\
+$\tilde\nabla L$ & the projected gradient: $\nabla L$ without the components that cannot be used (eq.~\ref{eq:projgrad}) \\
 $V(x)$ & a validity check outside the objective (MNIST: the judge reads the true class) \\
 $b$ & a reference (a baseline in IG terms) \\
 $Z_i(x;b)$ & IG of the loss at $x$ against $b$, for coordinate $i$ \\
 $M$ & a mask in $\{0,1\}^d$ that selects the coordinates a move may change \\
-$\mathcal R_k(x)$ & the reference set of family $k\in\{\N,\Ofam,\C(r)\}$ at $x$ \\
+$\Rf_k(x)$ & the reference set of family $k\in\{\N,\Ofam,\C(r)\}$ at $x$ \\
+$P_k(x)$ & the feasible candidate moves proposed by knowledge $k$ at $x$ \\
 $G_k(x)$ & the completeness gap of family $k$ \\
 $s_t$, $a_t$, $r_t$ & state, action (knowledge choice) and reward of the selector at step $t$ \\
 $T$ & the step horizon of one repair episode \\
@@ -105,8 +153,9 @@ $q_t$ & the number of model evaluations (forward or backward passes) used in ste
 \min_{x}\ L(x)\qquad\text{s.t.}\qquad x\in\mathcal X,\qquad x_I=x^0_I,\qquad C(x)=\sum_{i}c_i\,|x_i-x^0_i|\le B.
 \end{equation}
 \begin{definition}[Success]
-A point $x$ is a \emph{successful repair} if $x\in\Fs$, $L(x)\le\varepsilon$ and $V(x)$ holds. We say the
-\emph{model is fixed} if only the first two conditions hold.
+A point $x$ is a \emph{successful repair} if $x\in\Fs$, $L(x)\le\varepsilon$ and $V(x)$ holds. In the main
+setting $V\equiv$ true. In the image variant we say the \emph{model is fixed} if only the first two
+conditions hold.
 \end{definition}
 
 \paragraph{Terms.}
@@ -123,9 +172,9 @@ $[0,1]$.
 temperature sensor. They enter the model but never move.
 \item \textbf{Cost $C$ and budget $B$.} The weighted $\ell_1$ distance from $x^0$. Only the final
 displacement is charged, not the path the optimizer took.
-\item \textbf{Validity $V$.} A condition the loss does not encode. In the toy every point with small loss is
-a valid fix ($V\equiv$ true). In MNIST a point can make the target model read the right digit without
-being that digit to any other reader, so $V$ is checked separately.
+\item \textbf{Validity $V$.} A condition the loss does not encode. In regression every point with small loss
+is a valid fix. In image repair a point can make the target model read the right digit without being that
+digit to any other reader, so $V$ is checked separately.
 \end{itemize}
 
 \begin{whybox}
@@ -136,17 +185,17 @@ rewards sparse moves (few coordinates changed). That is what makes ``which coord
 --- the question attribution answers --- matter. With a binding budget, a method that spreads its change
 over many irrelevant coordinates runs out of budget before it succeeds.
 
-Validity is kept \emph{outside} the objective on purpose. Adding a validity model to $L$ would let the
-optimizer exploit that model too. Instead, the update never sees $V$; only the selector is rewarded for
-valid results (Section~\ref{sec:reward}). This keeps the update rule model-agnostic and makes validity
-an honest held-out test.
+Validity, where it exists, is kept \emph{outside} the objective on purpose. Adding a validity model to $L$
+would let the optimizer exploit that model too. Instead, the update never sees $V$; only the selector is
+rewarded for valid results (Section~\ref{sec:reward}). This keeps the update rule model-agnostic and makes
+validity an honest held-out test.
 \end{whybox}
 
 \subsection{The two instances}
 \begin{table}[H]\centering\small
 \begin{tabular}{@{}L{2.6cm} L{6.0cm} L{6.2cm}@{}}
 \toprule
-& toy (manufacturing regression) & MNIST (image repair) \\ \midrule
+& main: regression (toy) & variant: image repair (MNIST) \\ \midrule
 input $x$ & 5 settings: locator offset, joining force, compensation, temperature (sensor), clamp pressure (unused by $f$) & 784 pixel intensities \\
 model & $f(x)=g(x_1)+(x_2-10)+3x_3\,\sigma(-10x_1)$, with a hard stop $g\approx3\min(x_1,0.2)$ & CNN classifier, logits $z(x)$, true class $y$ \\
 loss $L$ & $F(x)=f(x)^2$ & $\big[\max_{k\ne y}z_k(x)-z_y(x)+\kappa\big]_+$, $\kappa=3$ \\
@@ -160,17 +209,18 @@ validity $V$ & always true & the judge, an adversarially trained CNN of a differ
 \end{tabular}
 \end{table}
 
-\paragraph{Why these losses.} The toy target is a set point ($f=0$), so the squared deviation is the
-natural loss. For classification the hinge on the logit margin is zero exactly when the true class leads
-every other class by $\kappa$; the margin $\kappa=3$ asks for a confident reading, so the repair does not
-stop on the decision boundary where any noise would undo it.
+\paragraph{Why these losses.} A regression target is a set point ($f=0$ after centering), so the squared
+deviation is the natural loss; its gradient $2f\nabla f$ is what the polish follows. For classification the
+hinge on the logit margin is zero exactly when the true class leads every other class by $\kappa$; the
+margin $\kappa=3$ asks for a confident reading, so the repair does not stop on the decision boundary where
+any noise would undo it.
 
-\subsection{Feasibility map}
+\subsection{Feasibility map}\label{sec:proj}
 Every proposed point $z$ is made feasible by a radial retraction toward $x^0$:
 \begin{equation}\label{eq:proj}
 \Pi(z)=x^0+s\,(\bar z-x^0),\qquad \bar z=\mathrm{clip}_{\mathcal X}(z)\ \text{with}\ \bar z_I=x^0_I,\qquad s=\min\Big\{1,\ \frac{B}{C(\bar z)}\Big\}.
 \end{equation}
-\begin{lemma}
+\begin{lemma}\label{lem:proj}
 $\Pi(z)\in\Fs$ for every $z$.
 \end{lemma}
 \begin{proof}
@@ -214,6 +264,11 @@ or a saturated ReLU network on a strong stroke), $\partial_iL\approx0$ at $x$ ev
 enough would remove much of the loss. IG integrates the slope along the whole path to the reference, so it
 sees such finite effects.
 
+\textbf{Not a descent direction.} IG is an attribution relative to a reference, not the gradient of any
+function, and a partial move along it does not remove exactly the attributed share because coordinates
+interact. The method therefore never trusts a single IG move: it evaluates several candidates and accepts
+only a loss decrease (Section~\ref{sec:update}).
+
 \textbf{Re-explaining at each step.} The explained point moves: at iterate $x_t$ the attribution is
 recomputed against the same reference families. Each step asks again which coordinates still carry the
 loss relative to the reference.
@@ -224,7 +279,7 @@ Each family answers one of the three questions of the attribution study.
 \begin{table}[H]\centering\small
 \begin{tabular}{@{}L{1.9cm} L{3.3cm} L{4.9cm} L{4.9cm}@{}}
 \toprule
-family & question & toy references & MNIST references \\ \midrule
+family & question & regression (toy) references & image (MNIST) references \\ \midrule
 \N{} (history) & Is $x$ abnormal for this process or item? & 32 draws from the routine law $\mathcal N(\mu_\N,\mathrm{diag}\,\sigma_\N^2)$ & 16 earlier captures of the same item ($\pm1$\,px shifts, gain 0.85--1, noise 0.03) \\
 \Ofam{} (contrast) & What would a good example look like? & the 32 good parts nearest to $x$ in cost $\sum_ic_i|b_i-x_i|$ & the 16 training images of class $y$ nearest to $x^0$ in pixel $\ell_2$ \\
 \C$(r)$ (local box) & Does a small local change explain the loss? & $b=x+rU$, $U\sim U[-1,1]$ on actuators, 32 draws & $b=\mathrm{clip}_{[0,1]}(x+u)$, $u\sim U[-r,r]^{784}$, 16 draws \\
@@ -237,8 +292,9 @@ describes the healthy item. It is \emph{invalid} when the history carries the fa
 persistent fault, a printed attack pattern).
 \item \textbf{\Ofam{} is valid} when the good examples come from the current process. It is invalid when
 they are stale: recorded under an old fixture (toy) or misregistered by a new scanner (MNIST).
-\item \textbf{\C{}} needs no data. It is the right call when neither data source helps, or when the loss
-is caused by a fragile, local pattern (an adversarial perturbation), which a small step removes.
+\item \textbf{\C{}} needs no data. It is the right call when neither data source helps, when the loss
+sits behind a saturation that only a finite step crosses (toy tooling change), or when the loss is caused
+by a fragile, local pattern (an adversarial perturbation on images), which a small step removes.
 \end{itemize}
 \begin{whybox}
 No single reference is right in every situation, and each one fails in a recognizable way. This is the
@@ -248,23 +304,24 @@ choosing the step.
 \end{whybox}
 
 % =====================================================================
-\section{Knowledge steps}\label{sec:steps}
+\section{Candidate moves}\label{sec:steps}
+Each action $k$ proposes a finite set $P_k(x)$ of candidates. Every candidate is an output of $\Pi$, hence
+feasible. Candidates are closed-form jumps from $x$; there is no inner optimization loop.
 
 \subsection{The IG mask}
-The mask keeps the coordinates that carry the loss relative to a reference. The two studies use two
-versions.
+The mask keeps the coordinates that carry the loss relative to a reference.
 
-\paragraph{Threshold mask (toy).}
+\paragraph{Threshold mask (main).}
 \begin{equation}
 M_i(b)=\mathbf 1\Big\{\,i\notin I,\ \ Z_i(x;b)\ge0.05\textstyle\sum_j[Z_j(x;b)]_+\Big\}.
 \end{equation}
 A coordinate is kept if it carries at least 5\% of the positive attribution.
 
-\paragraph{Cumulative-share mask (MNIST).} Sort the positive attributions in decreasing order,
+\paragraph{Cumulative-share mask (image variant).} Sort the positive attributions in decreasing order,
 $[Z_{(1)}]_+\ge[Z_{(2)}]_+\ge\dots$, and keep the smallest prefix whose sum reaches a share $\rho$ of the
 total, for $\rho\in\{0.3,0.6,0.9\}$:
 \begin{equation}
-M_\rho(Z)=\mathbf 1\Big\{\,i\in\{(1),\dots,(m)\}\Big\},\qquad m=\min\Big\{m':\ \textstyle\sum_{j\le m'}[Z_{(j)}]_+\ge\rho\sum_j[Z_j]_+\Big\},
+M_\rho(Z)=\mathbf 1\Big\{\,i\in\{(1),\dots,(m)\}\Big\},\qquad m=\min\Big\{m':\ \textstyle\sum_{j\le m'}[Z_{(j)}]_+\ge\rho\sum_j[Z_j]_+\Big\}.
 \end{equation}
 
 \begin{whybox}
@@ -277,7 +334,7 @@ while the masked move does (up to 0.78).
 \textbf{Meaning.} On images, the mask concentrates the edit on the strokes that decide the class. The
 result is a local stroke edit, which other readers also see, rather than a diffuse pattern.
 
-\textbf{Two versions.} In 5 dimensions a fixed threshold is enough. With 784 pixels the attribution is
+\textbf{Two versions.} In a few dimensions a fixed threshold is enough. With 784 pixels the attribution is
 spread over many small values, so a fixed threshold either keeps too much or too little; a cumulative share
 with three levels $\rho$ lets the update try a small, a medium and a large edit and keep the cheapest one
 that works.
@@ -292,17 +349,24 @@ For a reference $b$ and step fraction $\alpha$,
 z_{b,\alpha}=\Pi\big(x+\alpha\,M(b)\odot(b-x)\big).
 \end{equation}
 \begin{itemize}[leftmargin=*]
-\item \textbf{Toy:} all 32 references, threshold mask, $\alpha\in\{0.25,0.5,1\}$: 96 candidates.
-\item \textbf{MNIST:} the 4 references nearest to $x$ in $\ell_1$, each with its own IG; masks
+\item \textbf{Main:} all 32 references, threshold mask, $\alpha\in\{0.25,0.5,1\}$: 96 candidates.
+\item \textbf{Image variant:} the 4 references nearest to $x$ in $\ell_1$, each with its own IG; masks
 $\rho\in\{0.3,0.6,0.9\}$; $\alpha\in\{0.5,1\}$: 24 candidates.
 \end{itemize}
 \begin{whybox}
-The move goes \emph{toward} a real example, so it stays near data the model was built for; this is a
-finite move, not an infinitesimal one, so it can cross flat regions the gradient cannot. Each reference
-gets its own IG and mask, because different references disagree with $x$ in different places.
-$\alpha<1$ allows partial moves when a full move overshoots or is too expensive. On MNIST only the 4
-nearest references are used: the nearest ones need the smallest edits, and computing IG for all 16 would
-quadruple the cost for little gain.
+\textbf{The explanation names the move.} IG against $b$ says which coordinates account for $L(x)-L(b)$;
+the natural action is to set those coordinates to $b$'s values. The mask says \emph{where}, the reference
+says \emph{to what value}. With $M\equiv1$ and $\alpha=1$ the move lands exactly on $b$, whose loss is known.
+
+\textbf{A real destination.} \N{} and \Ofam{} references are real points with low loss (when the family is
+valid), so the move goes toward data the model was built for. It is a finite move, so it can cross flat
+regions the gradient cannot. Both families use the same operator and differ only in their data; choosing
+between them is then purely a choice of which data are valid now.
+
+\textbf{Grids.} Each reference gets its own IG and mask, because different references disagree with $x$ in
+different places. $\alpha<1$ allows partial moves when a full move overshoots or is too expensive. On
+MNIST only the 4 nearest references are used: the nearest need the smallest edits, and computing IG for all
+16 would quadruple the cost for little gain.
 \end{whybox}
 
 \subsection{The box step (\C)}
@@ -315,11 +379,11 @@ Since $Z_i(x;b)=(x_i-b_i)\,\bar\partial_iL$, where $\bar\partial_iL$ is the aver
 $s_i$ is a displacement-weighted average of the path slopes over the box. As $r\to0$ it tends to the
 gradient $\partial_iL(x)$; for larger $r$ it sees the loss beyond a saturation that the gradient cannot.
 
-\paragraph{Toy step.} $z_\alpha=\Pi(x+\alpha\,r\,\hat d)$ with $\hat d_i\propto-s_i(r)/c_i$ for mutable $i$,
+\paragraph{Main step.} $z_\alpha=\Pi(x+\alpha\,r\,\hat d)$ with $\hat d_i\propto-s_i(r)/c_i$ for mutable $i$,
 $\|\hat d\|_\infty=1$, components pushing into an active bound set to zero, and $\alpha\in\{0.25,0.5,1\}$.
 Radii $r\in\{0.05,0.2,0.5\}$ are separate actions.
 
-\paragraph{MNIST step.} Two kinds of candidate, with $\bar Z=\frac1m\sum_jZ(x;b_j)$:
+\paragraph{Image variant.} Two kinds of candidate, with $\bar Z=\frac1m\sum_jZ(x;b_j)$:
 \begin{itemize}[leftmargin=*]
 \item masked slope steps (21 candidates)
 \[
@@ -333,89 +397,140 @@ Radii $r\in\{0.1,0.3,0.5\}$ are separate actions.
 
 \begin{whybox}
 \C{} is the data-free option. It uses the same IG machinery as \N{} and \Ofam{} (the box points are
-references), so its slope is a finite-radius slope rather than a point gradient. The radius is part of the
-action because the right radius depends on the saturation: in the toy, $r=0.05$ behaves like the gradient
-and fails past the hard stop, while $r=0.5$ escapes. Dividing by $c_i$ in the toy step makes it the
-steepest move per unit of cost. On MNIST the slope is masked by the box attribution, so the step changes
-only pixels whose local perturbation carries the loss; this is what undoes a fragile adversarial pattern
-without redrawing the digit. The move toward the best box point adds a finite option when the slope is
-uninformative.
+references), so its slope is a finite-radius slope rather than a point gradient. Box points are random and
+mostly no better than $x$, so unlike \N{} and \Ofam{} there is no destination worth copying; \C{} supplies
+a direction instead. The radius is part of the action because the right radius depends on the
+saturation: in the toy, $r=0.05$ behaves like the gradient and fails past the hard stop, while $r=0.5$
+escapes. Dividing by $c_i$ makes the main step the steepest move per unit of cost. In the image variant
+the slope is masked by the box attribution, so the step changes only pixels whose local perturbation
+carries the loss; this is what undoes a fragile adversarial pattern without redrawing the digit.
 \end{whybox}
 
-\subsection{The gradient step (\GD)}
-\paragraph{Toy.} $w=\Pi\big(y-\eta\,\tilde\nabla L(y)\big)$ with a line search over
-$\eta\in\{0,2^0,2^{-1},\dots,2^{-8}\}$, where $\tilde\nabla$ drops components that push into an active
-bound. In the toy this step follows \emph{every} knowledge step (Section~\ref{sec:update}).
-
-\paragraph{MNIST.} The $\ell_1$-normalized gradient, $\Pi(x-t\,\nabla L/\|\nabla L\|_1)$ for
-$t\in\{0.25,\dots,16\}$ capped as above (7 candidates). As a stronger baseline only, \emph{sparse \GD}
-masks the gradient to the pixels carrying a share $\rho$ of $\|\nabla L\|_1$ (the $\ell_1$-steepest-descent
-direction).
-
+\subsection{The gradient action (\GD)}
+\GD{} proposes no candidates: $P_\GD=\emptyset$, so $y_t=x_t$ and the update reduces to the polish of
+Section~\ref{sec:update}, i.e.\ projected gradient descent with line search. In the image variant, which has
+no polish, \GD{} instead proposes the $\ell_1$-normalized steps $\Pi(x-t\,\nabla L/\|\nabla L\|_1)$ for
+$t\in\{0.25,\dots,16\}$ capped as above (7 candidates). As a stronger image baseline only, \emph{sparse \GD}
+masks the gradient to the pixels carrying a share $\rho$ of $\|\nabla L\|_1$.
 \begin{whybox}
-\GD{} is the knowledge-free action: it needs no reference and makes the selector's action set contain the
-standard optimizer, so the selector can always fall back to it. Step sizes are absolute $\ell_1$ lengths on
-MNIST because the gradient's scale varies by orders of magnitude between images.
+\GD{} is the knowledge-free action: it needs no reference and puts the standard optimizer inside the
+action set, so the selector can always fall back to it, and the comparison ``selector versus gradient
+descent'' is a comparison within one algorithm.
 \end{whybox}
 
 % =====================================================================
-\section{One update}\label{sec:update}
+\section{One update: pick, polish, accept}\label{sec:update}
 
-Given the current point $x_t$ and the chosen knowledge $k_t$, let $P_{k_t}(x_t)$ be the set of feasible
-candidates of Section~\ref{sec:steps}.
-
-\paragraph{Toy (knowledge step, then gradient refinement).}
+\subsection{Main update}
+Given $x_t$ and the chosen knowledge $a_t$ with candidates $P_t=P_{a_t}(x_t)$:
 \begin{align}
-y_t&=\argmin_{z\in\{x_t\}\cup P_{k_t}(x_t)}L(z)&&\text{best knowledge candidate ($y_t=x_t$ for \GD)}\\
-w_t&=\argmin_{\eta}L\big(\Pi(y_t-\eta\tilde\nabla L(y_t))\big)&&\text{gradient step with line search}\\
-x_{t+1}&=w_t\ \text{if}\ L(w_t)<L(x_t),\ \text{else}\ x_t&&\text{acceptance}
+y_t&=\argmin_{z\in\{x_t\}\cup P_t}L(z)&&\text{pick (}y_t=x_t\text{ for \GD)}\label{eq:pick}\\
+w_t&=\Pi\big(y_t-\eta^\star\tilde\nabla L(y_t)\big),\ \
+\eta^\star=\argmin_{\eta\in H}L\big(\Pi(y_t-\eta\tilde\nabla L(y_t))\big)&&\text{polish}\label{eq:polish}\\
+x_{t+1}&=\begin{cases}w_t&\text{if }L(w_t)<L(x_t)\\ x_t&\text{otherwise}\end{cases}&&\text{accept}\label{eq:accept}
 \end{align}
+with $H=\{0,2^0,2^{-1},\dots,2^{-8}\}$. The \emph{projected gradient} drops the components that cannot be
+used:
+\begin{equation}\label{eq:projgrad}
+\tilde\nabla_iL(y)=\begin{cases}
+0 & i\in I\ \text{(immutable)},\\
+0 & y_i=\underline u_i\ \text{and}\ \partial_iL(y)>0\ \text{(descent would push below the lower bound)},\\
+0 & y_i=\overline u_i\ \text{and}\ \partial_iL(y)<0\ \text{(descent would push above the upper bound)},\\
+\partial_iL(y) & \text{otherwise.}
+\end{cases}
+\end{equation}
+The picked point $y_t$ is intermediate and is never stored as an iterate; the polished point $w_t$ is the
+one compared with $x_t$.
 
-\paragraph{MNIST (knowledge step only).}
-\begin{align}
-y_t&=\begin{cases}\argmin\{C(z):\ z\in P_{k_t}(x_t),\ L(z)=0\}&\text{if some candidate reaches }L=0,\\
-\argmin\{L(z):\ z\in P_{k_t}(x_t)\}&\text{otherwise,}\end{cases}\\
-x_{t+1}&=y_t\ \text{if}\ L(y_t)<L(x_t),\ \text{else}\ x_t.
-\end{align}
-
-\begin{prop}
-For any sequence of knowledge choices $k_0,k_1,\dots$, every iterate is feasible, $x_t\in\Fs$, and the
-loss never increases, $L(x_{t+1})\le L(x_t)$.
+\begin{prop}\label{prop:safe}
+For any sequence of knowledge choices $a_0,a_1,\dots$, every iterate is feasible, $x_t\in\Fs$, the loss
+never increases, $L(x_{t+1})\le L(x_t)$, and the polish never undoes the pick, $L(w_t)\le L(y_t)$.
 \end{prop}
 \begin{proof}
-$x_0=x^0\in\Fs$. Every candidate is an output of $\Pi$, hence feasible by the Lemma. The update either
-keeps $x_t$ or moves to a candidate with a strictly lower loss.
+$x_0=x^0\in\Fs$. Every candidate and every polished point is an output of $\Pi$, hence feasible by
+Lemma~\ref{lem:proj}; $y_t=x_t$ is feasible by induction. Since $0\in H$ and $\Pi(y_t)=y_t$ for feasible
+$y_t$, $L(w_t)\le L(y_t)$. The acceptance step either keeps $x_t$ or moves to a point with strictly lower
+loss.
 \end{proof}
 
 \begin{whybox}
-\textbf{Safety by construction.} The proposition is why the selector can be learned at all without risk:
-a wrong choice wastes a step and some compute, but never breaks the budget or makes the model's output
-worse. The selector's job is efficiency and, on images, validity --- not safety.
+\textbf{Two scales of move.} The knowledge step is a coarse, finite jump: it relocates $x$ into the right
+region, across saturations and past the wrong coordinates, guided by data. The polish is a fine, local
+step: once in the right region the loss is smooth, and one gradient step with line search closes the
+remaining gap cheaply. The method is ``gradient descent plus an attribution-guided jump'' at every step,
+not a replacement for the gradient.
 
-\textbf{What it does not guarantee.} The proposition is about $L$, not $V$. A loss-decreasing step can still
-produce an invalid repair (a non-semantic edit). That risk is exactly what the selector must learn to
-avoid.
+\textbf{Why the polish is the default.} In regression the loss is a smooth function of a few physical
+settings, a gradient step is nearly free, and any point with small loss is a valid fix, so there is no
+reason not to polish. $\eta=0$ in the grid makes the polish harmless when it does not help, so a knowledge
+step is never made worse by it.
 
-\textbf{Candidate choice.} Choosing the lowest loss is natural when success is a tolerance on a smooth
-loss (toy). On MNIST the loss is a hinge that is exactly zero at success, so many candidates tie at $L=0$;
-among those the cheapest is preferred, which spends less budget and changes fewer pixels.
+\textbf{Safety by construction.} The proposition is why the selector can be learned without risk: a wrong
+choice wastes a step and some compute, but never breaks the budget or makes the model's output worse. The
+selector's job is efficiency and choosing valid knowledge, not safety. The proposition is about $L$, not
+$V$: in the image variant a loss-decreasing step can still produce an invalid repair.
 
-\textbf{Gradient refinement.} In the toy, the knowledge step moves $x$ to a better region and the gradient
-step polishes it --- ``gradient plus IG-based adjustment''. On MNIST a refinement step after every
-knowledge step would reintroduce the diffuse, non-semantic gradient edit that the masked moves avoid, so
-the gradient is only an action of its own.
+\textbf{Choosing by evaluation.} IG proposals are not descent directions, so the loss decides: the best
+candidate is picked and accepted only if it helps. This works like a line search, but over masks,
+targets and step sizes instead of only the step length. Completeness anchors one candidate exactly: the
+full move to $b$ has loss $L(b)$.
+\end{whybox}
 
-\textbf{Compute.} Every candidate costs one model evaluation; every IG costs 16 gradient evaluations. All
-of them are counted in $q_t$ and charged to the selector.
+\subsection{Image variant}\label{sec:variant}
+\begin{align}
+y_t&=\begin{cases}\argmin\{C(z):\ z\in P_t,\ L(z)=0\}&\text{if some candidate reaches }L=0,\\
+\argmin\{L(z):\ z\in P_t\}&\text{otherwise,}\end{cases}\\
+x_{t+1}&=y_t\ \text{if}\ L(y_t)<L(x_t),\ \text{else}\ x_t.
+\end{align}
+There is no polish ($w_t=y_t$), and the proposition holds unchanged.
+\begin{whybox}
+\textbf{No polish.} The gradient of one image classifier points along that network's fragile
+directions. A gradient step after every knowledge step would add a diffuse, non-semantic pattern to each
+stroke edit --- exactly what the masked moves avoid. Evidence: plain \GD{} fixes the target model on every
+image when the budget is generous, but the independent judge agrees on only 48--49\% of the faulted
+ones. The gradient is therefore kept only as an action of its own, which the selector rarely picks.
+
+\textbf{Cost tie-break.} The hinge is exactly zero at success, so many candidates tie at $L=0$; among
+those the cheapest is preferred, which spends less budget and changes fewer pixels.
+
+\textbf{When to use which.} Keep the polish whenever any point with small loss is an acceptable fix and the
+gradient is cheap (regression, control, process settings). Drop it when the loss can be satisfied by
+inputs that are not valid (classifiers on images, text or other high-dimensional perceptual inputs).
+\end{whybox}
+
+\subsection{Compute}
+Every candidate costs one model evaluation; every IG costs 16 gradient evaluations; one IG per reference is
+shared by all of that reference's masks and step sizes, and candidates are evaluated in one batch. All of
+it, including the state features, is counted in $q_t$ and charged to the selector (Section~\ref{sec:reward}).
+\begin{table}[H]\centering\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+& \multicolumn{2}{c}{regression (toy)} & \multicolumn{2}{c}{image (MNIST)} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+method & success & evaluations/part & success & evaluations/part \\ \midrule
+gradient descent & 0.61 & 110 & 0.05 & 2392 \\
+Adam & 0.71 & 25 & -- & -- \\
+greedy over all knowledge & 0.94 & 6760 & 0.85 & 1488 \\
+learned selector & 0.93 & 1155 & 0.85 & 892 \\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{whybox}
+The method is not automatically cheap. In regression a gradient step costs almost nothing, so the method
+spends 10--45$\times$ more evaluations than gradient descent or Adam, and buys 0.93 against 0.61--0.71 success.
+In image repair gradient descent never reaches the target and uses all its steps, while a masked reference
+move often finishes in one or two, so the method is cheaper. The selector is what keeps the overhead in
+check: it uses $1/6$ (regression) and $1/1.7$ (image) of the compute of trying every knowledge source each
+step. The counts weigh a forward and a backward pass equally; wall-clock time was not measured.
 \end{whybox}
 
 % =====================================================================
 \section{Completeness gaps: attribution as information}\label{sec:gaps}
 
-For a family $k$ with reference set $\mathcal R_k(x)$, completeness gives
+For a family $k$ with reference set $\Rf_k(x)$, completeness gives
 $\sum_iZ_i(x;b)=L(x)-L(b)$ for each reference. Averaging and normalizing by the current loss,
 \begin{equation}\label{eq:gap}
-G_k(x)=\mathrm{clip}_{[-1,1]}\left(\frac{L(x)-\E_{b\in\mathcal R_k(x)}L(b)}{L(x)}\right)
+G_k(x)=\mathrm{clip}_{[-1,1]}\left(\frac{L(x)-\E_{b\in\Rf_k(x)}L(b)}{L(x)}\right)
 =\mathrm{clip}_{[-1,1]}\left(\frac{\E_b\sum_iZ_i(x;b)}{L(x)}\right).
 \end{equation}
 
@@ -428,10 +543,14 @@ history carries the fault).
 \item $G_k<0$: the references are worse than $x$ (for \Ofam: stale good examples; for any family, late in
 a repair, when $x$ is already better than most references).
 \end{itemize}
-Used gaps: \N{} and \Ofam{} in both studies; the \C{} gap at $r=0.2$ on MNIST, where it detects fragile
-(adversarial) losses that a small perturbation explains.
+Used gaps: \N{} and \Ofam{} in both instances; the \C{} gap at $r=0.2$ in the image variant, where it
+detects fragile (adversarial) losses that a small perturbation explains.
 
 \begin{whybox}
+\textbf{The predicted payoff of the move.} $G_k$ is the share of the current loss that a full move to the
+family's references would remove. Because the move of Section~\ref{sec:steps} goes toward the same
+references, the state feature is a direct estimate of what the action would gain.
+
 \textbf{Cheap.} By completeness the total attribution is just a difference of losses, so the gap needs
 only forward passes on the references, not the full IG.
 
@@ -448,17 +567,18 @@ clipping to $[-1,1]$ prevents extreme values when $L(x)$ is small.
 \text{\C{} saturation}=\log_{10}\frac{\|s(r)\|}{\|\nabla L(x)\|}.
 \end{equation}
 A large value means the loss is saturated at $x$ (the gradient is small) but changes within the box, so a
-\C{} step is promising where \GD{} is not. (Toy: least-squares slope of $|f|$ over 32 points of the
-$r=0.5$ box, cost-weighted norms; MNIST: the IG box slope \eqref{eq:slope} at $r=0.2$, $\ell_1$ norms.)
+\C{} step is promising where the gradient (and hence the polish alone) is not. (Main: least-squares slope
+of $|f|$ over 32 points of the $r=0.5$ box, cost-weighted norms; image variant: the IG box slope
+\eqref{eq:slope} at $r=0.2$, $\ell_1$ norms.)
 
 % =====================================================================
 \section{The selector as a Markov decision process}\label{sec:mdp}
 
 \paragraph{Episode.} One faulty input with its references, costs and budget. It starts at $x^0$ and ends
-when $L\le\varepsilon$ or after $T$ steps ($T=20$ toy, $T=8$ MNIST).
+when $L\le\varepsilon$ or after $T$ steps ($T=20$ main, $T=8$ image variant).
 
 \paragraph{Action.} $a_t\in\{\GD,\N,\Ofam,\C(r_1),\C(r_2),\C(r_3)\}$, the knowledge used for the next update.
-Toy radii $(0.05,0.2,0.5)$, MNIST radii $(0.1,0.3,0.5)$.
+Radii $(0.05,0.2,0.5)$ in the main instance, $(0.1,0.3,0.5)$ in the image variant.
 
 \paragraph{Transition.} $x_{t+1}=\mathrm{Update}_{a_t}(x_t)$ (Section~\ref{sec:update}). It is stochastic only
 through the sampled references (\N{} draws in the toy, box draws for \C).
@@ -470,10 +590,10 @@ through the sampled references (\N{} draws in the toy, box draws for \C).
 \item progress: $\ell(x_t)/\ell(x^0)$ and $\log_{10}\ell(x_t)$;
 \item resources: budget used $C(x_t)/B$ and time $t/T$;
 \item momentum: the last relative loss drop, and a stall counter (steps whose relative drop is below 10\%
-in the toy, 5\% on MNIST);
-\item gradient leverage: how much the loss could change per unit of cost locally (toy
-$\|\nabla|f|\oslash c\|$; MNIST $\log_{10}(\|\nabla L\|_1B/L)$);
-\item the last action (one-hot); in the toy also which data exist.
+in the main instance, 5\% in the image variant);
+\item gradient leverage: how much the loss could change per unit of cost locally (main
+$\|\nabla|f|\oslash c\|$; image $\log_{10}(\|\nabla L\|_1B/L)$);
+\item the last action (one-hot); in the main instance also which data exist.
 \end{itemize}
 
 \emph{Knowledge summaries} (derived from the references and their attribution):
@@ -482,12 +602,12 @@ $\|\nabla|f|\oslash c\|$; MNIST $\log_{10}(\|\nabla L\|_1B/L)$);
 \toprule
 feature & definition & what it tells the selector \\ \midrule
 \N{} gap, \Ofam{} gap & $G_\N$, $G_\Ofam$, eq.~\eqref{eq:gap} & whether history / good examples explain the loss \\
-\C{} gap (MNIST) & $G_{\C(0.2)}$ & whether a small local perturbation explains the loss (fragility) \\
+\C{} gap (image) & $G_{\C(0.2)}$ & whether a small local perturbation explains the loss (fragility) \\
 \C{} saturation & box slope vs gradient & whether a finite-radius step sees what the gradient misses \\
-\N{} anomaly (toy) & $\max_i|x_i-\mu_{\N,i}|/\sigma_{\N,i}$ & how abnormal $x$ is for the routine \\
-\Ofam{} affordability & $\min_bC(b)/B$ (toy); $\min_b\|b-x\|_1/B$ (MNIST) & whether the nearest good example is within budget \\
-\N{} affordability (MNIST) & $\|\mathrm{median}(\mathcal R_\N)-x\|_1/B$ & whether the history is within budget \\
-history spread (MNIST) & $\mathrm{std}_b\|b-x\|_1/B$ over $\mathcal R_\N$ & how consistent the captures are \\
+\N{} anomaly (main) & $\max_i|x_i-\mu_{\N,i}|/\sigma_{\N,i}$ & how abnormal $x$ is for the routine \\
+\Ofam{} affordability & $\min_bC(b)/B$ (main); $\min_b\|b-x\|_1/B$ (image) & whether the nearest good example is within budget \\
+\N{} affordability (image) & $\|\mathrm{median}(\Rf_\N)-x\|_1/B$ & whether the history is within budget \\
+history spread (image) & $\mathrm{std}_b\|b-x\|_1/B$ over $\Rf_\N$ & how consistent the captures are \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -497,8 +617,8 @@ The status features let the policy adapt to progress (switch when stalled, stop 
 is used); the knowledge features let it decide \emph{which} reference to trust before spending the budget.
 The split is what makes the ablation meaningful: zeroing the knowledge features leaves an RL optimizer
 that adapts to progress only, so any gain from the full state is the value of the attribution summaries.
-All features are cheap (forward passes, one gradient, one box IG on MNIST), and their evaluations are
-charged to the episode.
+All features are cheap (forward passes, one gradient, one box IG in the image variant), and their
+evaluations are charged to the episode.
 \end{whybox}
 
 \subsection{Reward}\label{sec:reward}
@@ -512,7 +632,7 @@ r_t=\underbrace{\frac{\ell(x_t)-\ell(x_{t+1})}{\ell(x^0)}}_{\text{progress}}
 \begin{table}[H]\centering\small
 \begin{tabular}{@{}lll@{}}
 \toprule
-& toy & MNIST \\ \midrule
+& main (toy) & image variant (MNIST) \\ \midrule
 $\lambda_C$, $\lambda_E$, $\kappa'$ & 1, 0.03, 0.02 & 0.3, 0.02, 0.02 \\
 bonus $R$, condition & 1, $|f|\le\tau$ & 1.5, $L=0$ \emph{and} $V$ (the judge reads $y$) \\
 \bottomrule
@@ -530,9 +650,10 @@ and the final cost, not on how they were reached; the per-step terms only give e
 cheap repairs; the compute term makes expensive actions (many IG evaluations) pay for themselves; the time
 penalty prefers short repairs; the bonus makes success the dominant objective.
 
-\textbf{Validity only through the bonus.} On MNIST the judge enters only at the end of an episode, during
-training. It plays the role of a human who rates finished repairs; the policy never queries it and the
-update never sees it. A deployment would replace it with human ratings or a trusted validity model.
+\textbf{Validity only through the bonus.} In the image variant the judge enters only at the end of an
+episode, during training. It plays the role of a human who rates finished repairs; the policy never
+queries it and the update never sees it. A deployment would replace it with human ratings or a trusted
+validity model. In the main instance there is no judge and success is the tolerance alone.
 \end{whybox}
 
 % =====================================================================
@@ -551,7 +672,7 @@ at 0.5, and 400 updates.
 \begin{table}[H]\centering\small
 \begin{tabular}{@{}lll@{}}
 \toprule
-& toy & MNIST \\ \midrule
+& main (toy) & image variant (MNIST) \\ \midrule
 fresh episodes per update & 64 & 128 \\
 entropy weight $\beta_H$ & 0.01 & 0.03 \\
 validation & 150 parts every 20 updates & 400 parts every 10 updates \\
@@ -572,37 +693,43 @@ set with the deterministic policy.
 
 \subsection{Budgets and reachability}\label{sec:budget}
 \begin{itemize}[leftmargin=*]
-\item \textbf{Toy.} $B\sim U[0.5,3]$. A part is \emph{reachable} if a random-search oracle (60\,000
+\item \textbf{Main.} $B\sim U[0.5,3]$. A part is \emph{reachable} if a random-search oracle (60\,000
 feasible samples, including sparse moves) finds a successful repair within the budget.
-\item \textbf{MNIST.} For each image, $c^{\rm ref}$ is the cheapest successful repair found by any single
-fixed rule with a generous budget ($3\times$ the fault's $\ell_1$ size). The working budget is
+\item \textbf{Image variant.} For each image, $c^{\rm ref}$ is the cheapest successful repair found by any
+single fixed rule with a generous budget ($3\times$ the fault's $\ell_1$ size). The working budget is
 $B=\beta c^{\rm ref}$ with $\beta\sim U[1.0,1.3]$. An image is reachable if some fixed rule succeeds.
 \end{itemize}
 \begin{whybox}
 A budget that is too generous makes every method succeed and hides the differences; one that is too tight
-makes the problem impossible. Calibrating $B$ to what is achievable keeps it binding. The oracle is
-practical in 5 dimensions but not in 784, which is why MNIST calibrates against the fixed rules instead.
-Success rates are reported on reachable parts only, so that impossible parts do not dilute the comparison.
+makes the problem impossible. The main instance draws budgets over a wide range and lets an oracle decide
+which parts can be repaired at all. The oracle is practical in a few dimensions but not in 784, which is
+why the image variant calibrates the budget against the fixed rules instead. Success rates are reported on
+reachable parts only, so that impossible parts do not dilute the comparison.
 \end{whybox}
 
 \subsection{Comparators}
 \begin{itemize}[leftmargin=*]
-\item \textbf{Each fixed knowledge}: the same update with $k_t$ fixed (\GD, \N, \Ofam, each \C$(r)$); on
-MNIST also sparse \GD. These test whether selection is needed at all.
-\item \textbf{Random selection}: a uniformly random $k_t$ each step. Tests whether the choice matters.
+\item \textbf{Plain optimizers}: projected gradient descent and Adam (main); \GD{} and sparse \GD{} (image).
+These test whether knowledge helps at all.
+\item \textbf{Copying a reference}: move fully to the cheapest good part (main) or to an exemplar, the
+history, or the clean image as an oracle (image). These test whether the IG mask matters.
+\item \textbf{Each fixed knowledge}: the same update with $a_t$ fixed (\N, \Ofam, each \C$(r)$). These test
+whether selection is needed.
+\item \textbf{Random selection}: a uniformly random $a_t$ each step. Tests whether the choice matters.
 \item \textbf{Greedy over all knowledge}: run every update each step, keep the best result, pay for all of
 them. An expensive near-upper bound on what per-step selection by the loss can achieve.
 \item \textbf{Switching rules without attribution} (``data-first''): \Ofam, then \N, then \C{} each time a step
 stalls. Tests whether a progress-based schedule is enough.
-\item \textbf{Rules on the gaps}: hand-written thresholds on the completeness gaps (e.g.\ on MNIST:
-\C(0.1) if the \C{} gap exceeds 0.5, else \N{} if the \N{} gap exceeds 0.5, else \Ofam). Tests whether the
-gaps alone, without learning, suffice.
+\item \textbf{Rules on the gaps}: hand-written thresholds on the completeness gaps (e.g.\ in the image
+variant: \C(0.1) if the \C{} gap exceeds 0.5, else \N{} if the \N{} gap exceeds 0.5, else \Ofam). Tests
+whether the gaps alone, without learning, suffice.
 \item \textbf{PPO without the knowledge features}: tests the value of the attribution summaries.
 \item \textbf{A depth-3 decision tree distilled from the policy}: tests whether the learned policy is a
 simple, readable rule.
 \end{itemize}
 Differences are reported with a paired bootstrap over test parts (95\% intervals). Besides success, the
-metrics are the share with the model fixed, the cost used, and the model evaluations per part.
+metrics are the cost used, the model evaluations per part and, in the image variant, the share with the
+model fixed.
 
 % =====================================================================
 \section{Summary of design choices}
@@ -612,14 +739,16 @@ metrics are the share with the model fixed, the cost used, and the model evaluat
 \toprule
 design & purpose & evidence \\ \midrule
 repair from $x^0$ under an $\ell_1$ budget & ask for the cheapest nearby fix; make sparsity matter & \GD{} spends the budget on irrelevant coordinates in both studies \\
-validity outside the loss & keep the update model-agnostic; make validity a held-out test & MNIST: \GD{} fixes the model on every image with a generous budget, but the judge agrees on under half of the faulted ones \\
-radial retraction $\Pi$ & closed-form feasibility; keeps sparse proposals sparse & feasibility proposition \\
+radial retraction $\Pi$ & closed-form feasibility; keeps sparse proposals sparse & Lemma~\ref{lem:proj} \\
 IG of the loss & which coordinates carry the distance to success; sees past saturation & toy: IG finds the drifted locator the gradient misses \\
 three reference families & each valid in a different situation & each wins its own situation in stage 1 (both studies) \\
 IG mask & spend budget only on loss-carrying coordinates; local, meaningful edits & MNIST: unmasked copying 0.00--0.17, masked \Ofam{} 0.78 \\
 finite moves toward references & cross flat regions; stay near real data & toy: one-step fixes past the hard stop \\
 box slope (\C) with radius & data-free, finite-radius slope & toy tooling change: $r=0.5$ escapes, $r=0.05$ does not \\
-accept only if $L$ decreases & safety for any selector & proposition \\
+gradient polish (main) & coarse jump plus fine local convergence & never hurts ($\eta=0$ in the grid); toy method 0.93 vs 0.61 for gradient descent alone \\
+no polish (image) & avoid adversarial gradient edits & generous-budget \GD{}: model fixed 1.00, judge agrees 0.48--0.49 \\
+accept only if $L$ decreases & safety for any selector & Proposition~\ref{prop:safe} \\
+validity outside the loss (image) & keep the update model-agnostic; validity is a held-out test & as for no polish \\
 completeness gaps & cheap, interpretable validity signal per family & removing them costs 0.03 (toy) and 0.007 (MNIST) success \\
 PPO selector & learn when to use which family & within 0.01 of greedy selection at $1/6$ (toy) and $1/1.7$ (MNIST) of its compute \\
 distilled tree & readable, deployable rule & 96\% fidelity on MNIST \\
@@ -627,27 +756,30 @@ distilled tree & readable, deployable rule & 96\% fidelity on MNIST \\
 \end{tabular}
 \end{table}
 
-\section{Differences between the two instances}
+% =====================================================================
+\appendix
+\section{Full settings of the two instances}\label{app:settings}
 \begin{table}[H]\centering\small
 \begin{tabular}{@{}L{3.4cm} L{5.4cm} L{6.0cm}@{}}
 \toprule
-& toy & MNIST \\ \midrule
+& main: regression (toy) & variant: image repair (MNIST) \\ \midrule
 validity $V$ & none & judge must read $y$; enters the reward only \\
+polish & projected gradient, $\eta\in\{0,2^0,\dots,2^{-8}\}$, after every step & none (\GD{} is a separate action, 7 step sizes) \\
+pick & lowest loss & cheapest reaching $L=0$, else lowest loss \\
 IG mask & 5\% threshold & cumulative share $\rho\in\{0.3,0.6,0.9\}$ \\
-references used per move & all 32 & 4 nearest (of 16) \\
+references per family & 32 (all used per move) & 16 (4 nearest used per move) \\
 step fractions $\alpha$ & $\{0.25,0.5,1\}$ & $\{0.5,1\}$ \\
-gradient refinement & after every knowledge step & none (\GD{} is a separate action) \\
-candidate choice & lowest loss & cheapest reaching $L=0$, else lowest loss \\
 \C{} step & cost-weighted slope, $\ell_\infty$-normalized, length $\alpha r$ & IG-masked slope, $\ell_1$ lengths; plus moves to the best box point \\
+\C{} radii & 0.05, 0.2, 0.5 & 0.1, 0.3, 0.5 \\
+IG nodes & 16 & 16 \\
 budget & $B\sim U[0.5,3]$; oracle reachability & $B=\beta c^{\rm ref}$; reachability by fixed rules \\
 horizon $T$ & 20 & 8 \\
-reward weights & $\lambda_C=1$, $R=1$ & $\lambda_C=0.3$, $R=1.5$ \\
+stall threshold & 10\% relative drop & 5\% relative drop \\
+reward weights & $\lambda_C=1$, $\lambda_E=0.03$, $R=1$ & $\lambda_C=0.3$, $\lambda_E=0.02$, $R=1.5$ \\
 knowledge features & \N{} anomaly, \N{}/\Ofam{} gaps, \Ofam{} affordability, \C{} saturation & \N/\Ofam/\C{} gaps, \N/\Ofam{} affordability, \C{} saturation, history spread \\
+PPO & 64 episodes/update, entropy 0.01 & 128 episodes/update, entropy 0.03 \\
 \bottomrule
 \end{tabular}
 \end{table}
-\noindent The core --- the problem template, IG of the loss, the three families, masked finite moves, the
-feasibility map, acceptance, completeness gaps and the PPO selector --- is the same. The differences adapt
-the scale (5 coordinates versus 784 pixels) and add the validity requirement that images need.
 
 \end{document}
