@@ -206,7 +206,7 @@ margin of at least 3 while the judge still reads $y$. Here the meaning never cha
 fooled.
 \item \textbf{Budget.} For each part, $c^{\rm ref}$ is the cheapest successful repair found by any single fixed
 rule with a generous budget ($3\times$ the fault size). The working budget is
-$B=\beta\,c^{\rm ref}$ with $\beta\sim U[1.0,1.3]$, as in the toy. Parts that no rule repairs are
+$B=\beta\,c^{\rm ref}$ with $\beta\sim U[1.0,1.3]$. (The toy instead draws $B\sim U[0.5,3]$ and checks reachability with a random-search oracle; in 784 dimensions such an oracle is not practical, so the fixed rules define reachability.) Parts that no rule repairs are
 ``unreachable'' and excluded from success rates.
 \item \textbf{Splits.} There are \Nepisodes{} parts. Test images 0--5999 are used for training, 6000--7999
 for validation and 8000--9999 for test (\Ntest{} parts, \Nreach{} reachable).
