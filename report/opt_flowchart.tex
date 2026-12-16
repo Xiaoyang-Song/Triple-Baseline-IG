@@ -1,0 +1,98 @@
+\documentclass{article}
+\usepackage[paperwidth=20.2cm,paperheight=22.4cm,margin=0.2cm]{geometry}
+\usepackage{amsmath,amssymb,xcolor}
+\usepackage[T1]{fontenc}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric,arrows.meta,positioning,calc,fit,backgrounds}
+\pagestyle{empty}
+\definecolor{igc}{RGB}{37,125,224}     % attribution (IG)
+\definecolor{lossc}{RGB}{230,126,34}   % loss evaluation
+\definecolor{gradc}{RGB}{39,160,90}    % gradient
+\definecolor{rlc}{RGB}{142,68,173}     % selector / RL
+\definecolor{grayc}{RGB}{90,90,90}
+\newcommand{\N}{\textsf{N}}\newcommand{\Ofam}{\textsf{O}}\newcommand{\C}{\textsf{C}}\newcommand{\GD}{\textsf{GD}}
+\begin{document}
+\centering
+\begin{tikzpicture}[
+  font=\small, >={Stealth[length=2.4mm]}, line width=0.6pt,
+  box/.style={draw, rounded corners=3pt, align=center, inner sep=4pt, fill=white},
+  stp/.style={box, minimum width=9.2cm},
+  fam/.style={box, font=\footnotesize, text width=3.75cm, minimum height=2.7cm, draw=igc, fill=igc!7, line width=0.9pt},
+  dec/.style={draw, diamond, aspect=2.6, align=center, inner sep=1.5pt, fill=white},
+  lab/.style={font=\footnotesize\itshape, text=grayc},
+  frame/.style={draw=grayc, dashed, rounded corners=6pt, line width=0.7pt, inner sep=0.3cm},
+  ftitle/.style={anchor=west, fill=white, inner sep=3pt, font=\small\bfseries, text=grayc}
+]
+% ---------- start and stop check
+\node[stp, fill=gray!8] (start) at (0,0) {\textbf{Start}: faulty input $x^0$, costs $c$, budget $B$,\\
+  references: history (\N), good examples (\Ofam); \ $t=0$, $x_0=x^0$};
+\node[dec] (check) at (0,-1.95) {target reached ($L(x_t)\le\varepsilon$)\\ or $t=T$\,?};
+\node[box, fill=gray!8, right=1.3cm of check] (out) {\textbf{Output} $x_t$};
+\draw[->] (start) -- (check);
+\draw[->] (check) -- node[above, lab]{yes} (out);
+
+% ---------- stage A: decide
+\node[stp, draw=rlc, line width=0.9pt] (state) at (0,-4.35) {\textbf{1. State} $s_t$\\[2pt]
+  \begin{tabular}{@{}l@{}}
+  status: progress $\ell(x_t)/\ell(x^0)$, budget used $C(x_t)/B$, time, last drop, stall, last action\\
+  knowledge: \textcolor{igc}{\N{} gap, \Ofam{} gap} (loss differences $=$ total IG), \C{} saturation, affordability
+  \end{tabular}};
+\draw[->] (check) -- node[right, lab, pos=0.3]{no} (state);
+\node[stp, draw=rlc, fill=rlc!7, line width=0.9pt] (sel) at (0,-6.15) {\textbf{2. Selector} $\pi(s_t)$ (RL agent) chooses the knowledge
+  $a_t\in\{\N,\Ofam,\C(r),\GD\}$};
+\draw[->] (state) -- (sel);
+
+% ---------- stage B: one update
+\node[lab, align=left, anchor=west] (clab) at (-8.25,-8.05) {\textbf{3. Candidates} from the chosen family only;
+  each made feasible by $\Pi$ (box, budget, immutables)};
+\node[fam] (fN) at (-6.45,-10.05) {\textbf{\small \N: history}\\[3pt] IG of $L$ vs each record $b$\\ $\to$ mask $M$ (key coords)\\[3pt]
+  candidates\\ $x+\alpha M\odot(b-x)$};
+\node[fam] (fO) at (-2.15,-10.05) {\textbf{\small \Ofam: good examples}\\[3pt] IG of $L$ vs each good part $b$\\ $\to$ mask $M$ (key coords)\\[3pt]
+  candidates\\ $x+\alpha M\odot(b-x)$};
+\node[fam] (fC) at (2.15,-10.05) {\textbf{\small \C$(r)$: local box}\\[3pt] IG of $L$ vs box points $b$\\ $\to$ box slope $s$ (radius $r$)\\[3pt]
+  candidates\\ $x-\alpha r\,\hat d$, \ $\hat d\propto s/c$};
+\node[fam, draw=gradc, fill=gradc!7] (fG) at (6.45,-10.05) {\textbf{\small \GD: no knowledge}\\[3pt] no candidates: $y_t=x_t$\\ (no reference, no IG)\\[3pt]
+  step 5 alone $=$\\ projected gradient descent};
+\foreach \f in {fN,fO,fC,fG} \draw[->, rlc] (sel.south) -- (0,-8.45) -| (\f.north);
+
+\node[stp, draw=lossc, fill=lossc!8, line width=0.9pt] (pick) at (0,-12.35) {\textbf{4. Pick}: \ $y_t=$ the candidate (or $x_t$) with the lowest loss $L$};
+\foreach \f in {fN,fO,fC,fG} \draw[->] (\f.south) -- ++(0,-0.3) -| (pick.north);
+\node[stp, draw=gradc, fill=gradc!8, line width=0.9pt] (ref) at (0,-13.9) {\textbf{5. Refine}: one projected-gradient step with line search\\
+  $w_t=\Pi\big(y_t-\eta\,\tilde\nabla L(y_t)\big)$, \ $\eta\in\{0,1,\tfrac12,\dots,2^{-8}\}$\\ ($\eta=0$ is allowed, so refining never makes $y_t$ worse)};
+\draw[->] (pick) -- (ref);
+\node[dec, draw=lossc, line width=0.9pt] (acc) at (0,-15.9) {\textbf{6. Accept?}\\ $L(w_t)<L(x_t)$};
+\draw[->] (ref) -- (acc);
+\node[box] (yes) at (-3.6,-17.45) {$x_{t+1}=w_t$};
+\node[box] (no) at (3.6,-17.45) {$x_{t+1}=x_t$ \ (step wasted)};
+\draw[->] (acc.west) -| node[above, lab, pos=0.25]{yes} (yes.north);
+\draw[->] (acc.east) -| node[above, lab, pos=0.25]{no} (no.north);
+
+% ---------- next iteration
+\node[stp, fill=gray!8] (inc) at (0,-19.0) {$t\leftarrow t+1$; \ recompute IG and gaps at the new point};
+\draw[->] (yes.south) -- (yes.south |- inc.north);
+\draw[->] (no.south) -- (no.south |- inc.north);
+\draw[->] (inc.south) -- ++(0,-0.4) -- ++(-9.15,0) |- (check.west);
+\node[lab, anchor=west] at ($(inc.east)+(0.2,0)$) {next iteration};
+
+% ---------- training side
+\node[box, dashed, draw=rlc, text width=3.05cm, font=\footnotesize, align=left] (rew) at (7.85,-4.35)
+  {\textbf{Training only}: after each step, reward $r_t=$ progress $-$ budget $-$ compute $-$ time $+$ success bonus $\to$ PPO update of $\pi$};
+\draw[->, dashed, rlc] (rew.south) |- (sel.east);
+
+% ---------- stage frames
+\begin{scope}[on background layer]
+\node[frame, fit=(state)(sel)] (F1) {};
+\node[frame, fit=(clab)(fN)(fG)(pick)(ref)(acc)(yes)(no), inner ysep=0.4cm] (F2) {};
+\end{scope}
+\node[ftitle] at ($(F1.north west)+(0.3,0)$) {Stage A \textperiodcentered\ Decide which knowledge to use};
+\node[ftitle] at ($(F2.north west)+(0.3,0)$) {Stage B \textperiodcentered\ One update: propose $\to$ pick $\to$ refine $\to$ accept \ (safe for any choice)};
+
+% ---------- legend
+\node[lab, align=left, anchor=north west] at (-9.0,-20.05) {
+  \textcolor{igc}{\rule{7pt}{7pt}} uses attribution (IG) \quad
+  \textcolor{lossc}{\rule{7pt}{7pt}} decided by the loss \quad
+  \textcolor{gradc}{\rule{7pt}{7pt}} gradient \quad
+  \textcolor{rlc}{\rule{7pt}{7pt}} selector (RL)\\
+  Safety: every iterate feasible, $L$ never increases, for any choice of $a_t$.};
+\end{tikzpicture}
+\end{document}
