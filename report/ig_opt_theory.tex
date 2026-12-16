@@ -1,0 +1,477 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{booktabs,amsmath,amssymb,amsthm,xcolor,float,caption,enumitem,array}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\usepackage{microtype}
+\usepackage[T1]{fontenc}
+\usepackage{framed}
+\usepackage[hidelinks]{hyperref}
+\definecolor{remarkbg}{RGB}{238,244,252}
+\definecolor{remarkframe}{RGB}{37,125,224}
+\newenvironment{meaningbox}{%
+  \def\FrameCommand{\fboxsep=7pt\fboxrule=0.6pt\fcolorbox{remarkframe}{remarkbg}}%
+  \MakeFramed{\advance\hsize-\width\FrameRestore}\noindent\textbf{What it means.}\ }%
+  {\endMakeFramed}
+\setlist{itemsep=2pt,topsep=3pt}
+\newcommand{\N}{\textsf{N}}
+\newcommand{\C}{\textsf{C}}
+\newcommand{\Ofam}{\textsf{O}}
+\newcommand{\R}{\mathbb R}
+\newcommand{\E}{\mathbb E}
+\newcommand{\Fs}{\mathcal F}
+\newcommand{\Mut}{\mathcal U}
+\newcommand{\one}{\mathbf 1}
+\newtheorem{theorem}{Theorem}
+\newtheorem{prop}{Proposition}
+\newtheorem{lemma}{Lemma}
+\newtheorem{corollary}{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\newtheorem{assumption}{Assumption}
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}
+\captionsetup{font=small}
+\DeclareMathOperator*{\argmin}{arg\,min}
+\DeclareMathOperator*{\argmax}{arg\,max}
+
+\title{Triple-Reference Attribution and Attribution-Guided Repair:\\[2pt]\large Theoretical Results}
+\author{Companion to the methodology note}
+\date{15 December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This note collects the formal results behind the three parts of the work. For attribution, IG against a
+reference is exact and path-independent for additive models, so the reference alone fixes the question
+being answered (Proposition~\ref{prop:additive}), and a reference that lies beyond a flat region detects a
+cause that every gradient-based score misses (Proposition~\ref{prop:sat}). For repair, the update is
+feasible and never increases the loss (Proposition~\ref{prop:safe}). The central result is that the IG mask
+is the optimal coordinate-wise copy of a reference: for separable losses it removes at least as much loss as
+copying the reference, at no more cost, and is the cheapest subset that does so
+(Theorem~\ref{thm:sep}); for general losses the same holds up to an error made only of interactions
+between moved and unmoved coordinates (Theorem~\ref{thm:inter}). The box slope of \C{} tends to the
+gradient as the radius shrinks, vanishes inside a flat region and becomes informative beyond it
+(Proposition~\ref{prop:box}). For selection, the undiscounted return equals a terminal objective plus a
+constant, so the dense reward terms do not change what is optimized (Proposition~\ref{prop:return}); and
+the completeness gap is a guaranteed lower bound on the loss removed by that family's best masked move
+(Theorem~\ref{thm:gap}). All guarantees are with respect to the model; Section~\ref{sec:limits} lists
+what is not claimed.
+\end{abstract}
+
+\tableofcontents
+
+% =====================================================================
+\section{Setting}\label{sec:setting}
+
+\paragraph{Problem.} Inputs $x\in\R^d$, a box $\mathcal X=\prod_i[\underline u_i,\overline u_i]$, immutable
+coordinates $I$ and mutable coordinates $\Mut=\{1,\dots,d\}\setminus I$, unit costs $c_i\ge0$, a starting
+point $x^0\in\mathcal X$ and a budget $B>0$. The cost and feasible set are
+\[
+C(x)=\sum_ic_i|x_i-x^0_i|,\qquad \Fs=\{x\in\mathcal X:\ x_I=x^0_I,\ C(x)\le B\}.
+\]
+The loss $L:\R^d\to[0,\infty)$ is computed from a model $f$ (e.g.\ $L=f^2$ for a set point, a hinge on logits
+for a classifier). All statements below are about $L$; they hold for the real process only insofar as the
+model is accurate (Section~\ref{sec:limits}).
+
+\paragraph{Integrated Gradients.} For a reference $b$, write $\Delta=b-x$. The IG of $L$ at $x$ against $b$ is
+\begin{equation}\label{eq:ig}
+Z_i(x;b)=(x_i-b_i)\int_0^1\partial_iL\big(b+\alpha(x-b)\big)\,d\alpha
+=-\Delta_i\int_0^1\partial_iL(x+s\Delta)\,ds,
+\end{equation}
+where the second form substitutes $s=1-\alpha$. The \emph{segment box} spanned by $x$ and $b$ is
+$H(x,b)=\{y:\ \min(x_i,b_i)\le y_i\le\max(x_i,b_i)\ \forall i\}$.
+
+\begin{assumption}[Regularity]\label{ass:c1}
+$L$ is continuously differentiable on an open set containing every segment box used below. Where
+second derivatives appear, $L$ is twice continuously differentiable there.
+\end{assumption}
+
+\begin{lemma}[Completeness; Sundararajan et al., 2017]\label{lem:complete}
+Under Assumption~\ref{ass:c1}, $\sum_iZ_i(x;b)=L(x)-L(b)$.
+\end{lemma}
+\begin{proof}
+Let $\phi(\alpha)=L(b+\alpha(x-b))$. By the chain rule $\phi'(\alpha)=\sum_i(x_i-b_i)\,\partial_iL(b+\alpha(x-b))$,
+so $\sum_iZ_i=\int_0^1\phi'(\alpha)\,d\alpha=\phi(1)-\phi(0)=L(x)-L(b)$.
+\end{proof}
+
+\paragraph{Masked moves.} For a set $S\subseteq\{1,\dots,d\}$ write $\one_S\in\{0,1\}^d$ for its indicator and
+\[
+z_S=x+\one_S\odot(b-x),\qquad\text{i.e. }(z_S)_i=b_i\text{ for }i\in S,\ (z_S)_i=x_i\text{ otherwise.}
+\]
+The \emph{positive mask} is $M^+=\{i\in\Mut:\ Z_i(x;b)>0\}$. The implemented masks are subsets of it: the
+threshold mask keeps $i\in\Mut$ with $Z_i\ge\tau\sum_j[Z_j]_+$ ($\tau=0.05$), and the cumulative mask $M_\rho$
+keeps the largest positive attributions until their sum reaches $\rho\sum_j[Z_j]_+$. Copying $b$ on the
+mutable coordinates is $z_\Mut$; we call it the \emph{copy} of $b$.
+
+% =====================================================================
+\section{Attribution with three references}\label{sec:attr}
+
+\begin{prop}[Additive models: the reference fixes the question]\label{prop:additive}
+Let $f(x)=c+\sum_ig_i(x_i)$ with each $g_i$ continuously differentiable. Then for every reference $b$ and
+every coordinate $i$,
+\[
+Z^f_i(x;b)=g_i(x_i)-g_i(b_i),
+\]
+and the same value is obtained along any path from $b$ to $x$ whose coordinates are continuously
+differentiable functions of the path parameter. Consequently:
+\begin{enumerate}[label=(\alph*)]
+\item $Z^f_i=0$ whenever $x_i=b_i$ or $g_i(x_i)=g_i(b_i)$: coordinates that did not move relative to the
+reference, or whose move the model ignores, receive nothing;
+\item for a random reference $b\sim P$, $\E_bZ^f_i(x;b)=g_i(x_i)-\E_Pg_i(b_i)$.
+\end{enumerate}
+\end{prop}
+\begin{proof}
+Along any differentiable path $\gamma:[0,1]\to\R^d$ with $\gamma(0)=b$, $\gamma(1)=x$, the path attribution of
+coordinate $i$ is $\int_0^1\partial_if(\gamma(\alpha))\,\gamma_i'(\alpha)\,d\alpha$. Since
+$\partial_if(y)=g_i'(y_i)$ depends on $y_i$ only, this equals $\int_0^1g_i'(\gamma_i(\alpha))\gamma_i'(\alpha)\,d\alpha
+=g_i(x_i)-g_i(b_i)$. The straight line is one such path. (a) and (b) follow directly.
+\end{proof}
+\begin{meaningbox}
+For an additive model the attribution depends on nothing but the reference. With $b$ drawn from the
+routine history (\N), coordinate $i$ is named exactly when its current effect differs from its routine
+effect, ``what changed?''. With $b$ a good part or the nominal setting (\Ofam), it is named when its effect
+separates $x$ from that part, ``what must change?''. The two answers differ whenever the routine itself is
+not good, e.g.\ a chronic bias shared by all routine parts is invisible to \N{} and visible to \Ofam.
+\end{meaningbox}
+
+\begin{prop}[Saturation: gradients miss what a far reference sees]\label{prop:sat}
+Fix a coordinate $i$ and $\rho>0$, and suppose $\partial_iL(x+te_i)=0$ for all $|t|\le\rho$. Then:
+\begin{enumerate}[label=(\alph*)]
+\item every score built from the gradient at $x$ vanishes for $i$: $\partial_iL(x)=0$ and
+$x_i\,\partial_iL(x)=0$;
+\item for a reference that differs from $x$ only in coordinate $i$, $b=x-\delta e_i$, IG gives
+$Z_j(x;b)=0$ for $j\ne i$ and $Z_i(x;b)=L(x)-L(b)$. Hence $Z_i(x;b)=0$ if $|\delta|\le\rho$, and
+$Z_i(x;b)\ne0$ if and only if $L(x-\delta e_i)\ne L(x)$.
+\end{enumerate}
+\end{prop}
+\begin{proof}
+(a) is immediate. (b): for $j\ne i$ the factor $x_j-b_j$ in \eqref{eq:ig} is zero. By
+Lemma~\ref{lem:complete}, $Z_i=L(x)-L(b)$. If $|\delta|\le\rho$, the segment from $b$ to $x$ lies in
+$\{x+te_i:|t|\le\rho\}$, where $\partial_iL=0$, so $L$ is constant on it and $Z_i=0$.
+\end{proof}
+\begin{meaningbox}
+This is the toy's hard stop in one line. Past the stop the locator has no local effect, so the gradient,
+gradient$\times$input and any small-radius method assign it nothing. A reference on the other side of the
+stop --- the routine history after a drift, or a good part --- gives the full loss difference to the
+locator. The reference must reach beyond the flat region ($|\delta|>\rho$); the same condition reappears
+for the box radius of \C{} in Proposition~\ref{prop:box}.
+\end{meaningbox}
+
+% =====================================================================
+\section{Repair}\label{sec:repair}
+
+\subsection{Feasibility and monotonicity}
+The feasibility map is the radial retraction
+$\Pi(z)=x^0+s(\bar z-x^0)$ with $\bar z=\mathrm{clip}_{\mathcal X}(z)$, $\bar z_I=x^0_I$ and
+$s=\min\{1,B/C(\bar z)\}$.
+
+\begin{lemma}[Feasibility]\label{lem:proj}
+$\Pi(z)\in\Fs$ for every $z$, and $\Pi(z)=z$ for every $z\in\Fs$.
+\end{lemma}
+\begin{proof}
+$\bar z$ and $x^0$ lie in the convex box and agree on $I$; $\Pi(z)$ lies on the segment between them, so
+$\Pi(z)\in\mathcal X$ and $\Pi(z)_I=x^0_I$. The cost is positively homogeneous about $x^0$:
+$C(x^0+s(\bar z-x^0))=s\,C(\bar z)\le B$. If $z\in\Fs$ then $\bar z=z$ and $s=1$.
+\end{proof}
+
+One update, for any chosen knowledge $a_t$ with candidate set $P_t$ (outputs of $\Pi$), is
+\[
+y_t=\argmin_{z\in\{x_t\}\cup P_t}L(z),\qquad w_t=\Pi\big(y_t-\eta^\star\tilde\nabla L(y_t)\big),\qquad
+x_{t+1}=\begin{cases}w_t&L(w_t)<L(x_t)\\x_t&\text{else,}\end{cases}
+\]
+where $\eta^\star$ is chosen by line search over a grid $H$ that contains $0$.
+
+\begin{prop}[Safety and convergence of values]\label{prop:safe}
+For any sequence of knowledge choices: (i) $x_t\in\Fs$ for all $t$; (ii) $L(x_{t+1})\le\min\{L(x_t),\ L(z)\}$
+for every candidate $z\in P_t$; (iii) the sequence $L(x_t)$ is non-increasing and converges.
+\end{prop}
+\begin{proof}
+(i) By induction with Lemma~\ref{lem:proj}: $x_0=x^0\in\Fs$; candidates and $w_t$ are outputs of $\Pi$.
+(ii) $L(y_t)\le L(z)$ for $z\in P_t$ by the pick; $\Pi(y_t)=y_t$ because $y_t\in\Fs$, and $0\in H$, so
+$L(w_t)\le L(y_t)$; acceptance gives $L(x_{t+1})=\min\{L(x_t),L(w_t)\}$ (with the strict test, ties keep
+$x_t$). (iii) A non-increasing sequence bounded below by 0 converges.
+\end{proof}
+\begin{meaningbox}
+Part (ii) is what lets the next results transfer to the whole algorithm: any guarantee about one candidate
+is automatically a guarantee about the step, whatever the selector chose and whatever the other
+candidates were.
+\end{meaningbox}
+
+\subsection{The IG mask is the optimal coordinate-wise copy}
+
+\begin{theorem}[Separable losses]\label{thm:sep}
+Let $L(x)=\sum_i\ell_i(x_i)$ with each $\ell_i$ continuously differentiable, and let $b\in\mathcal X$. Then
+$Z_i(x;b)=\ell_i(x_i)-\ell_i(b_i)$, and for every $S\subseteq\Mut$
+\begin{equation}\label{eq:subset}
+L(z_S)=L(x)-\sum_{i\in S}Z_i(x;b).
+\end{equation}
+Consequently, for the positive mask $M^+$:
+\begin{enumerate}[label=(\alph*)]
+\item \textbf{At least the copy's gain.} $L(x)-L(z_{M^+})=\sum_{i\in\Mut}[Z_i]_+\ \ge\ \sum_{i\in\Mut}Z_i=L(x)-L(z_\Mut)$, with
+equality if and only if no mutable coordinate has $Z_i<0$.
+\item \textbf{At most the copy's cost.} $\sum_ic_i|(z_{M^+})_i-x_i|\le\sum_ic_i|(z_\Mut)_i-x_i|$; at the start
+($x=x^0$) this reads $C(z_{M^+})\le C(z_\Mut)$, so if the copy is feasible, so is the masked move.
+\item \textbf{Optimal subset.} $z_{M^+}$ attains the lowest loss among all coordinate-wise copies
+$\{z_S:\ S\subseteq\Mut\}$, and among the subsets attaining it, $M^+$ has the smallest cost: every other
+minimizer adds only coordinates with $Z_i=0$.
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+$L$ is separable, so $\partial_iL(y)=\ell_i'(y_i)$, and Proposition~\ref{prop:additive} (applied to $L$)
+gives $Z_i=\ell_i(x_i)-\ell_i(b_i)$. Then $L(z_S)=\sum_{i\in S}\ell_i(b_i)+\sum_{i\notin S}\ell_i(x_i)
+=L(x)-\sum_{i\in S}Z_i$, which is \eqref{eq:subset}. (a): apply \eqref{eq:subset} with $S=M^+$ and $S=\Mut$.
+(b): $|(z_S)_i-x_i|=|b_i-x_i|$ for $i\in S$ and $0$ otherwise, and $M^+\subseteq\Mut$. At $x=x^0$ the
+left side is $C(z_{M^+})$. (c): by \eqref{eq:subset}, minimizing $L(z_S)$ means maximizing
+$\sum_{i\in S}Z_i$, which is achieved exactly by sets containing every $i$ with $Z_i>0$, no $i$ with $Z_i<0$,
+and any subset of the zeros. Adding zeros never lowers the cost.
+\end{proof}
+
+For general losses the coordinates interact, and moving only some of them changes the effect of the
+others. The next theorem shows that this is the \emph{only} source of error.
+
+\begin{theorem}[General losses: error only from interactions]\label{thm:inter}
+Let $L$ be twice continuously differentiable on a neighbourhood of $H(x,b)$, $\Delta=b-x$, and
+$\bar H_{ij}=\sup_{y\in H(x,b)}|\partial^2_{ij}L(y)|$. For every $S\subseteq\{1,\dots,d\}$,
+\begin{equation}\label{eq:inter}
+\Big|\,L(x)-L(z_S)-\sum_{i\in S}Z_i(x;b)\,\Big|\ \le\ \tfrac12\,K_S,\qquad
+K_S=\sum_{i\in S}\ \sum_{j\notin S}\bar H_{ij}\,|\Delta_i|\,|\Delta_j|.
+\end{equation}
+In particular, for the positive mask,
+\[
+L(x)-L(z_{M^+})\ \ge\ \sum_{i\in\Mut}[Z_i]_+-\tfrac12K_{M^+}\ \ge\ \big(L(x)-L(b)\big)-\tfrac12K_{M^+}
+\quad\text{whenever }b_I=x_I .
+\]
+\end{theorem}
+\begin{proof}
+Split $\Delta=\Delta_S+\Delta_N$ with $\Delta_S=\one_S\odot\Delta$ and $\Delta_N=\Delta-\Delta_S$. By
+\eqref{eq:ig}, $\sum_{i\in S}Z_i=-\int_0^1\nabla L(x+s\Delta)\cdot\Delta_S\,ds$. By the fundamental theorem of
+calculus along $s\mapsto x+s\Delta_S$, $L(x)-L(z_S)=-\int_0^1\nabla L(x+s\Delta_S)\cdot\Delta_S\,ds$. Hence
+\[
+D:=L(x)-L(z_S)-\sum_{i\in S}Z_i=\int_0^1\big[\nabla L(x+s\Delta_S+s\Delta_N)-\nabla L(x+s\Delta_S)\big]\cdot\Delta_S\,ds .
+\]
+Applying the fundamental theorem once more in the direction $s\Delta_N$,
+\[
+D=\int_0^1\!\!\int_0^1 s\ \Delta_S^\top\,\nabla^2L\big(\xi(s,u)\big)\,\Delta_N\,du\,ds,\qquad \xi(s,u)=x+s\Delta_S+us\Delta_N .
+\]
+Every coordinate of $\xi$ has the form $x_i+t\Delta_i$ with $t\in[0,1]$, so $\xi\in H(x,b)$. Since $\Delta_S$
+is supported on $S$ and $\Delta_N$ on its complement,
+$|\Delta_S^\top\nabla^2L(\xi)\Delta_N|\le\sum_{i\in S,j\notin S}\bar H_{ij}|\Delta_i||\Delta_j|=K_S$, and
+$\int_0^1\!\int_0^1s\,du\,ds=\tfrac12$. For the last claim take $S=M^+$: all its terms are positive, so
+$\sum_{i\in S}Z_i=\sum_{i\in\Mut}[Z_i]_+$; and if $b_I=x_I$ then $Z_i=0$ on $I$, so
+$\sum_{i\in\Mut}[Z_i]_+\ge\sum_{i\in\Mut}Z_i=\sum_iZ_i=L(x)-L(b)$ by Lemma~\ref{lem:complete}.
+\end{proof}
+
+\begin{meaningbox}
+The IG mask is not a heuristic ``top-$k$ pixels'' rule. For separable losses it is \emph{the} best way to
+copy part of a reference: it keeps every coordinate on which the reference is better, drops every
+coordinate on which it is worse or irrelevant, and so removes more loss than a full copy for less cost.
+This is the formal version of the experiments where copying a reference loses to the masked move (toy:
+0.72--0.78 vs 0.82--0.85; MNIST: 0.00--0.17 vs 0.78). For non-separable losses the guarantee degrades
+gracefully: the error is the cross-curvature between the coordinates that move and those that stay. It is
+zero when the mask captures every coordinate that interacts with a moved one --- in the toy, the locator and
+compensation interact through $3x_3\sigma(-10x_1)$, so the bound is tight exactly when both or neither are moved.
+\end{meaningbox}
+
+\begin{corollary}[Implemented masks]\label{cor:masks}
+Under the assumptions of Theorem~\ref{thm:inter}, with $P=\sum_{i\in\Mut}[Z_i]_+$:
+\begin{enumerate}[label=(\alph*)]
+\item the cumulative mask satisfies $L(x)-L(z_{M_\rho})\ge\rho P-\tfrac12K_{M_\rho}$;
+\item the threshold mask satisfies $L(x)-L(z_{M_\tau})\ge(1-\tau m)P-\tfrac12K_{M_\tau}$, where $m$ is the number
+of positive coordinates it drops (each carries less than $\tau P$).
+\end{enumerate}
+\end{corollary}
+\begin{proof}
+Both masks keep only positive coordinates, so $\sum_{i\in M}Z_i$ is the kept positive mass: at least $\rho P$
+by construction of $M_\rho$, and at least $P-m\tau P$ for $M_\tau$. Apply \eqref{eq:inter}.
+\end{proof}
+
+\begin{remark}[Budget and a cost-aware mask]
+If the remaining budget $\beta$ does not cover $z_{M^+}$, the best coordinate-wise copy for a separable loss
+solves the 0/1 knapsack $\max_S\sum_{i\in S}Z_i$ s.t.\ $\sum_{i\in S}c_i|\Delta_i|\le\beta$, by
+\eqref{eq:subset}. The implemented masks rank coordinates by $Z_i$ alone; ranking by the ratio
+$Z_i/(c_i|\Delta_i|)$ is the standard greedy rule for this problem and is a natural cost-aware variant. It
+has not been tested.
+\end{remark}
+
+\begin{remark}[Partial steps]
+For $\alpha<1$, $z=x+\alpha\one_S\odot\Delta$ is not covered by \eqref{eq:subset}: the gain then depends on the
+shape of $\ell_i$ between $x_i$ and $b_i$, not only on $Z_i$. Partial steps are therefore handled by
+evaluation (the pick), not by a guarantee.
+\end{remark}
+
+\subsection{The box slope of \C}
+Draw box references $b_j=x+ru_j$ with $u_j\in[-1,1]^d$, $j=1,\dots,m$, and write $\delta_j=x-b_j$. For a
+coordinate $i$ with $\sum_j\delta_{j,i}^2>0$, the box slope is
+\begin{equation}\label{eq:slope}
+s_i(r)=\frac{\sum_jZ_i(x;b_j)\,\delta_{j,i}}{\sum_j\delta_{j,i}^2}
+=\frac{\sum_jw_j\,\bar g_i(b_j)}{\sum_jw_j},\qquad w_j=\delta_{j,i}^2,\quad
+\bar g_i(b)=\int_0^1\partial_iL\big(b+\alpha(x-b)\big)\,d\alpha,
+\end{equation}
+where the second form uses $Z_i(x;b)=\delta_i\,\bar g_i(b)$ from \eqref{eq:ig}. It is the least-squares slope,
+through the origin, of the attributions $Z_i(x;b_j)$ on the displacements $\delta_{j,i}$.
+
+\begin{prop}[What the box slope measures]\label{prop:box}
+Let $Q_r=\{y:\ \|y-x\|_\infty\le r\}$ and $\omega_i(r)=\sup_{y\in Q_r}|\partial_iL(y)-\partial_iL(x)|$.
+\begin{enumerate}[label=(\alph*)]
+\item \textbf{Small radius gives the gradient.} $|s_i(r)-\partial_iL(x)|\le\omega_i(r)$. If $\partial_iL$ is
+continuous at $x$, then $s_i(r)\to\partial_iL(x)$ as $r\to0$.
+\item \textbf{Blind inside a flat region.} If $\partial_iL=0$ on $Q_\rho$, then $s_i(r)=0$ for every $r\le\rho$.
+\item \textbf{Informative beyond it (one coordinate).} Suppose the box points differ from $x$ only in
+coordinate $i$ (in particular, $d=1$). Then $Z_i(x;b_j)=L(x)-L(b_j)$ and
+\[
+s_i(r)=\argmin_{\sigma\in\R}\sum_j\big(L(x)-L(b_j)-\sigma\,\delta_{j,i}\big)^2,
+\]
+the slope of the best linear model of the loss over the box anchored at $x$. If moreover $L$ is
+non-decreasing in coordinate $i$ on $[x_i-r,x_i+r]$ and $L(b_j)\ne L(x)$ for some $j$, then $s_i(r)>0$.
+\item \textbf{Direction.} For a linear model with slope $s$, the direction $h=-C_c^{-1}s$, $C_c=\mathrm{diag}(c)$,
+minimizes $s^\top h$ subject to $\sum_ic_ih_i^2\le\epsilon$ (for any $\epsilon>0$, up to scale): the \C{} step
+direction $\hat d\propto-s/c$ is steepest descent in the cost-weighted quadratic metric.
+\end{enumerate}
+\end{prop}
+\begin{proof}
+(a) Each path $b_j+\alpha(x-b_j)$ lies in $Q_r$, so $|\bar g_i(b_j)-\partial_iL(x)|\le\omega_i(r)$; $s_i(r)$ is a
+weighted average of the $\bar g_i(b_j)$ with non-negative weights, so the same bound holds for it.
+(b) For $r\le\rho$ every path lies in $Q_\rho$, where $\partial_iL=0$, so every $\bar g_i(b_j)=0$.
+(c) With only coordinate $i$ moving, Lemma~\ref{lem:complete} gives $Z_i(x;b_j)=L(x)-L(b_j)$, and
+\eqref{eq:slope} is the normal equation of the stated least-squares problem. Under monotonicity, if
+$b_{j,i}<x_i$ then $\delta_{j,i}>0$ and $L(x)-L(b_j)\ge0$; if $b_{j,i}>x_i$ then $\delta_{j,i}<0$ and
+$L(x)-L(b_j)\le0$. So every product $Z_i\delta_{j,i}\ge0$, and the one with $L(b_j)\ne L(x)$ has
+$\delta_{j,i}\neq0$ and a strictly positive product. The denominator is positive.
+(d) Lagrange conditions for $\min s^\top h$ s.t.\ $h^\top C_ch\le\epsilon$ give $s=-2\lambda C_ch$, i.e.\
+$h\propto-C_c^{-1}s$ (for coordinates with $c_i=0$ the problem is unbounded; those are excluded as in the
+implementation).
+\end{proof}
+\begin{meaningbox}
+\C{} is a gradient with a field of view. At $r\to0$ it is the gradient (a); inside a flat region of radius
+$\rho$ it is as blind as the gradient (b); once the box reaches beyond $\rho$ it picks up the slope there
+(c). Together with Proposition~\ref{prop:sat} this explains the toy's radius result: $r=0.05$ behaves like
+the gradient, $r=0.5$ escapes. (c) also answers why a least-squares fit rather than a plain average of
+$\bar g_i$: the fit is the best linear description of the loss over the box, which is what a step of length
+about $r$ relies on. (d) corrects an informal statement in the methodology note: dividing by $c_i$ gives
+steepest descent in the metric $\sum_ic_ih_i^2$, a smooth surrogate of the $\ell_1$ cost, not in the
+$\ell_1$ cost itself (whose steepest direction moves a single coordinate).
+\end{meaningbox}
+
+% =====================================================================
+\section{Selection}\label{sec:select}
+
+\subsection{The reward measures the final result}
+The per-step reward is
+\[
+r_t=\frac{\ell(x_t)-\ell(x_{t+1})}{\ell(x^0)}-\lambda_C\frac{C(x_{t+1})-C(x_t)}{B}-\lambda_E\frac{q_t}{1000}-\kappa'
++R\,\one\{t+1=\tau,\ \text{success}\},
+\]
+for an episode that ends at step $\tau\le T$. Let $\Phi(x)=-\ell(x)/\ell(x^0)-\lambda_CC(x)/B$.
+
+\begin{prop}[Return equals a terminal objective]\label{prop:return}
+For every trajectory,
+\[
+\sum_{t=0}^{\tau-1}r_t=J+1,\qquad
+J=R\,\one\{\text{success}\}-\frac{\ell(x_\tau)}{\ell(x^0)}-\lambda_C\frac{C(x_\tau)}{B}-\frac{\lambda_E}{1000}\sum_{t<\tau}q_t-\kappa'\tau .
+\]
+Hence, without discounting, a policy maximizes the expected return if and only if it maximizes $\E J$.
+With discount $\gamma<1$, the discounted return differs from $\sum_t\gamma^t\big(\gamma\Phi(x_{t+1})-\Phi(x_t)\big)$
+plus the discounted remaining terms by
+$(1-\gamma)\sum_{t<\tau}\gamma^t\Phi(x_{t+1})$, whose magnitude is at most $(1-\gamma)\,\tau\,(1+\lambda_C)$.
+\end{prop}
+\begin{proof}
+The first two terms of $r_t$ equal $\Phi(x_{t+1})-\Phi(x_t)$, which telescopes to $\Phi(x_\tau)-\Phi(x^0)$, and
+$\Phi(x^0)=-1$ because $C(x^0)=0$. The remaining terms sum to the last three terms of $J$ and the bonus.
+For $\gamma<1$: $\gamma^t(\Phi(x_{t+1})-\Phi(x_t))=\gamma^t(\gamma\Phi(x_{t+1})-\Phi(x_t))+(1-\gamma)\gamma^t\Phi(x_{t+1})$.
+By Proposition~\ref{prop:safe}, $\ell(x_{t+1})\le\ell(x^0)$ when $\ell$ is a monotone function of $L$ (as in both
+instances), and $C\le B$, so $|\Phi|\le1+\lambda_C$.
+\end{proof}
+\begin{meaningbox}
+The dense terms only deliver the credit earlier; they do not change what is being optimized. Two
+trajectories that end at the same point with the same compute and time earn the same return, however
+they got there. The first part of the discounted sum is in the potential-based form of Ng, Harada and
+Russell (1999); the remainder is the small bias that discounting adds (at most $0.01\cdot20\cdot2=0.4$ in the
+toy, $0.01\cdot8\cdot1.3\approx0.1$ on MNIST, against a success bonus of 1 and 1.5), which suggests
+$\gamma=1$, or $\gamma\Phi(x_{t+1})-\Phi(x_t)$ shaping, as an exact alternative.
+\end{meaningbox}
+
+\subsection{The completeness gap is a guaranteed gain}
+For a family $k$ with references $\mathcal R_k=\{b^1,\dots,b^m\}$ and $L(x)>0$, the unclipped gap is
+\[
+\hat G_k(x)=\frac{L(x)-\frac1m\sum_lL(b^l)}{L(x)}.
+\]
+
+\begin{theorem}[Gap as a lower bound on the step]\label{thm:gap}
+\begin{enumerate}[label=(\alph*)]
+\item \textbf{Identity.} $\hat G_k(x)\,L(x)=\frac1m\sum_l\sum_iZ_i(x;b^l)$. The gap is the mean total
+attribution against the family; it equals the average loss removed by moving fully to a reference.
+\item \textbf{Guaranteed gain.} Suppose the knowledge step of family $k$ includes, for each reference
+$b^l$, the masked move $z^l=z_{M^+(b^l)}$ with $\alpha=1$, that these moves are feasible ($z^l\in\Fs$), and
+that $b^l_I=x_I$. Then, under the assumptions of Theorem~\ref{thm:inter},
+\[
+L(x_t)-L(x_{t+1})\ \ge\ \max_l\Big(\textstyle\sum_{i\in\Mut}[Z_i(x_t;b^l)]_+-\tfrac12K^l\Big)
+\ \ge\ \hat G_k(x_t)\,L(x_t)-\tfrac12\max_lK^l,
+\]
+with $K^l=K_{M^+(b^l)}$ computed for the pair $(x_t,b^l)$. For separable losses every $K^l=0$.
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+(a) is Lemma~\ref{lem:complete} averaged over $l$. (b) By Lemma~\ref{lem:proj}, $\Pi(z^l)=z^l$, so each $z^l$
+is a candidate, and by Proposition~\ref{prop:safe}(ii) the step removes at least $L(x_t)-L(z^l)$ for every
+$l$. Theorem~\ref{thm:inter} bounds each of these from below by $\sum_{i\in\Mut}[Z_i]_+-\tfrac12K^l\ge
+L(x_t)-L(b^l)-\tfrac12K^l$. The maximum over $l$ is at least the average, and the average of
+$L(x_t)-L(b^l)$ is $\hat G_kL(x_t)$ by (a).
+\end{proof}
+
+\begin{corollary}[One-step selection by the gap]\label{cor:select}
+Under the assumptions of Theorem~\ref{thm:gap}(b) for every family, with separable $L$, choosing the family
+with the largest gap guarantees a loss reduction of at least $\max_k\hat G_k(x_t)L(x_t)$. A family with
+$\hat G_k\le0$ carries no such guarantee.
+\end{corollary}
+
+\begin{meaningbox}
+The gap is computed from losses alone, but by completeness it \emph{is} the total attribution against the
+family, and by Theorem~\ref{thm:gap} it is a floor on what that family's step will achieve: the masked moves
+keep the positive part of the attribution and so beat the average full move. This is why the gap is the
+right summary for the selector, and why a family with a gap near zero --- a history that carries the fault,
+stale good parts --- is avoided. The bound is a floor, not a forecast: the best reference can do much
+better than the average, which is one reason a learned selector can beat a threshold rule on the gaps.
+\end{meaningbox}
+
+% =====================================================================
+\section{What is not claimed}\label{sec:limits}
+\begin{itemize}[leftmargin=*]
+\item \textbf{Model, not process.} Every statement is about $L$ computed from the model. If the model is
+stale (e.g.\ after a tooling change), the guarantees hold for the model and may fail on the process.
+\item \textbf{Exact IG.} The proofs use exact integrals. The implementation uses a 16-node midpoint rule,
+whose error is $O(1/n^2)$ for twice differentiable $L$; completeness then holds approximately. For ReLU
+networks $L$ is only piecewise smooth, and completeness holds for almost every reference.
+\item \textbf{Implemented masks and steps.} Theorems~\ref{thm:sep}--\ref{thm:gap} are stated for the positive
+mask with $\alpha=1$; Corollary~\ref{cor:masks} covers the implemented masks; partial steps and the
+refinement are covered only by Proposition~\ref{prop:safe} (they never hurt).
+\item \textbf{No global or stationarity guarantee.} $L(x_t)$ converges (Proposition~\ref{prop:safe}), but the
+limit need not be a minimizer or a stationary point. Stationarity results for the refinement would need
+an Armijo-type sufficient-decrease line search.
+\item \textbf{No optimality of the learned policy.} Proposition~\ref{prop:return} says what the policy is
+trained for; it does not say PPO finds the optimum. Corollary~\ref{cor:select} is a one-step guarantee for the
+gap rule, not a multi-step optimality result.
+\end{itemize}
+
+\section{Summary}
+\begin{table}[H]\centering\small
+\begin{tabular}{@{}L{3.3cm} L{3.4cm} L{4.3cm} L{3.6cm}@{}}
+\toprule
+result & assumption & statement & explains \\ \midrule
+Prop.~\ref{prop:additive} & additive model & IG $=g_i(x_i)-g_i(b_i)$, path-independent & each reference answers its own question \\
+Prop.~\ref{prop:sat} & flat along $i$ within $\rho$ & gradients give 0; a reference beyond $\rho$ gives $L(x)-L(b)$ & toy hard stop; why \N/\Ofam{} find the locator \\
+Prop.~\ref{prop:safe} & none & feasible, monotone, values converge & safe for any selector \\
+Thm.~\ref{thm:sep} & separable $L$ & masked move: more gain, less cost than copy; optimal subset & IG mask vs copying \\
+Thm.~\ref{thm:inter} & $L\in C^2$ & error $\le\frac12$ cross-curvature of moved $\times$ unmoved & mask with interactions \\
+Prop.~\ref{prop:box} & $C^1$ (c: one coordinate) & box slope: gradient as $r\to0$, blind inside, informative beyond & \C{} radius result \\
+Prop.~\ref{prop:return} & none & return $=$ terminal objective $+1$ ($\gamma=1$) & reward shaping is unbiased \\
+Thm.~\ref{thm:gap} & masked moves feasible & step gain $\ge$ gap $\times L-\frac12K$ & why the selector reads gaps \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{References.} M.~Sundararajan, A.~Taly, Q.~Yan, Axiomatic attribution for deep networks, ICML 2017.
+A.~Y.~Ng, D.~Harada, S.~Russell, Policy invariance under reward transformations: theory and application
+to reward shaping, ICML 1999.
+
+\end{document}
